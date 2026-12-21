@@ -38,6 +38,10 @@ export default function GameStoryPlayer() {
       if (!chapterId) return
       setError(null)
       try {
+        // HTTP 模式：先确保会话建立（会话 Cookie 是档案与节点读取的前提）
+        if (gameApi.mode === 'http') {
+          await gameApi.getSession().catch(() => undefined)
+        }
         const [nodes, clues, chapters] = await Promise.all([
           gameApi.listNodes(chapterId),
           gameApi.listClues().catch(() => [] as ClueSummary[]),

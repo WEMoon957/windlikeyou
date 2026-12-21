@@ -127,7 +127,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 - 迁移提交请求体必须携带 `payload`：预览不写库，提交时重新校验并校验迁移幂等键。
 - `DELETE /me` 以终态一致实现幂等，不要求幂等键；账号注销必须校验密码。
 - 不提供线索收录端点：线索只由推进事件发放（前端在 HTTP 模式置灰收录按钮）。
-- 管理端接口属 Phase 5，未实现；审计表 `admin_audit_logs` 已建表并由触发器保证只追加。
+- 管理端接口：作者内容管理与资产登记接口已在 Phase 2 实现（见 §7）；审计表 `admin_audit_logs` 已建表并由触发器保证只追加。
 
 ## 6. 后端落地备注
 
@@ -136,3 +136,35 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 - 密钥：只能通过运行时环境变量注入（文档未提供独立密钥管理服务），不得写入仓库、产物或前端。
 - 运行时文件系统仅 `TMPDIR` 可写且不持久，存档与缓存必须放外部存储。
 - 函数能否向任意外部主机/端口出网（数据库 5432）尚未验证；若不满足，按 `deploy/ops-runbook.md` §8 启用独立 API 备用方案。
+- 独立 API 备用方案需要跨源访问：服务端对 `ALLOWED_ORIGINS` 白名单来源下发 CORS 头并允许携带会话 Cookie（`server/src/middleware/cors.ts`），白名单为空时不做跨源放行。
+
+## 7. 剧情引擎与资产接口（Phase 2 追加）
+
+### 7.1 数据结构（数据驱动，剧情与程序分离）
+
+`Story → Chapter → Scene → Node → Choice → Condition → Effect`，前端共享定义见 `src/game/content/story/types.ts`，迁移见 `server/migrations/0002_story_visual.sql`：
+
+- `story_nodes.origin`：`canon`（正史，改写自已发布正文）/ `original`（游戏原创分支）；
+- `story_nodes.status`：`draft | pending_author | approved | published | retired`（**未公开设定一律 `pending_author`，不得编造**）；
+- `story_nodes.visual`：`jsonb`，只存 `assetId`（背景、插画、人物立绘及位置/说话者），不存文件路径；
+- `story_conditions.owner_type` 扩展出 `chapter`（章节解锁条件）。
+
+### 7.2 读取接口的字段扩展
+
+- `NodeView` 增加 `speakerName`、`entry`、`origin`、`visual`；`NodeChoice` 增加 `target`；
+- `ChapterSummary` 增加 `coverAssetId` 与 `unlocked`（章节解锁条件由服务端求值，无玩家上下文时为 `true`）；
+- `GET /api/game/assets`：只返回 `approved` / `published` 资产，字段与前端 `GameAsset` 一致。
+
+### 7.3 作者接口（需 `author` / `admin` 角色）
+
+- 资产：`POST /api/game/author/assets`（登记）、`PUT /api/game/author/assets/:assetId`（替换，版本 +1 并保留历史）、`POST /api/game/author/assets/:assetId/status`（状态流转）、`GET .../references`、`GET /api/game/author/assets/unused`、`GET /api/game/author/assets/missing`；
+- 内容：`GET /api/game/author/chapters`、`PUT /api/game/author/chapters/:code`、`POST /api/game/author/chapters/:code/nodes`、`DELETE /api/game/author/chapters/:code/nodes/:nodeCode`、`POST /api/game/author/chapters/:code/publish`（图校验通过后发布新版本）、`POST /api/game/author/chapters/:code/status`；
+- 全部写操作写审计日志；发布时校验：入口唯一、出口在本章、节点全部可达、不得存在 `draft`/`pending_author` 节点、节点引用的资产必须已登记且为 `approved`/`published`。
+
+### 7.4 新增错误码
+
+`CHAPTER_LOCKED`（403，章节解锁条件未满足）、`NODE_REFERENCED`（409）、`ASSET_ALREADY_EXISTS`（409）、`INVALID_STATUS_TRANSITION`（400）、`PUBLISH_REJECTED`（422）。
+
+### 7.5 种子
+
+`server/scripts/seed.ts`（可加 `--pglite`）写入目录内容、剧情章节（节点/选项/条件/效果/结局插画/章节封面）与资产清单（`src/game/assets/manifest.json`），按 code / asset_id 幂等 upsert。

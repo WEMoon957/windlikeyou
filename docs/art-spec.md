@@ -21,7 +21,7 @@
 
 ```text
 public/game-assets/
-  world/            世界观设定图
+  world/            世界观设定图（当前为空，保留目录）
   backgrounds/      场景背景
   characters/       人物立绘（每位角色一个目录）
     lijunying/ ruokui/ xuanxiao/ xiaoruyu/ milinna/ liye/
@@ -107,7 +107,14 @@ public/game-assets/
 
 ## 9. UI 资产
 
-`ui-paper-texture`（可平铺宣纸纹理，512×512）、`ui-nameplate`（姓名牌底板，640×96）、`ui-maple-corner`（枫叶角花，256×256）。
+`ui-paper-texture`（可平铺宣纸纹理，512×512）、`ui-nameplate`（姓名牌底板，640×96）。
+
+## 9.1 静态产物文件数约束
+
+站点当前是 StaticWeb，静态产物上限为 **99 个文件 / 50MiB**；超过会被迫切换部署类型（需另行授权）。
+因此生成器 `scripts/art/generate-assets.mjs` 用 `OMIT` 集合跳过未被剧情引用的可选资产
+（`world-fengguo-map`、`ui-maple-corner`），当前产物为 **67 个 SVG + 13 张既有图片**。
+新增资产前请先核对 `find dist -type f | wc -l`。
 
 ## 10. 既有 AI 图登记
 

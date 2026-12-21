@@ -227,7 +227,7 @@ export function VnStage({
         >
           {node.speakerName ? (
             <span
-              className="vn-nameplate"
+              className={`vn-nameplate ${nameplateUrl ? 'has-plate' : ''}`}
               style={nameplateUrl ? { backgroundImage: `url(${nameplateUrl})` } : undefined}
             >
               {node.speakerName}

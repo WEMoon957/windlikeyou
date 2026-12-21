@@ -26,7 +26,9 @@ export function GameProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [session, profile] = await Promise.all([gameApi.getSession(), gameApi.getProfile()])
+      // 先取会话再取档案：HTTP 模式下档案依赖会话 Cookie，并行请求会抢在会话建立前返回 401
+      const session = await gameApi.getSession()
+      const profile = await gameApi.getProfile()
       setState({ ready: true, mode: gameApi.mode, session, profile, error: null })
     } catch (e) {
       setState({
