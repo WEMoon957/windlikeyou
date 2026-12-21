@@ -67,6 +67,8 @@ export interface ClueSummary {
   sceneId: string | null
   relatedCharacterIds: string[]
   status: ContentStatus
+  /** 线索图（assetId） */
+  imageAssetId?: string
 }
 
 export interface EndingSummary {

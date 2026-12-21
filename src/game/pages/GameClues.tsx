@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { gameApi } from '../api'
+import { getPlayableAsset, listAssets, resolveAssetUrl } from '../assets/registry'
 import type { CharacterEntry, ClueSummary, PendingPlaceholder, SceneSummary } from '../api/contract'
 import { useGame } from '../GameContext'
 
@@ -55,6 +56,12 @@ export default function GameClues() {
     filter === 'all' ? true : filter === 'collected' ? collectedIds.includes(c.id) : !collectedIds.includes(c.id),
   )
 
+  /** 道具与线索图鉴：只展示已审核通过的资产 */
+  const gallery = useMemo(
+    () => [...listAssets('item'), ...listAssets('clue')].filter((a) => !!getPlayableAsset(a.assetId)),
+    [],
+  )
+
   const collect = async (id: string) => {
     if (mode === 'http') {
       setToast('线索由剧情事件发放，不能手动收录')
@@ -106,6 +113,7 @@ export default function GameClues() {
           {visible.map((c) => {
             const collected = collectedIds.includes(c.id)
             const scene = sceneName(c.sceneId)
+            const image = resolveAssetUrl(c.imageAssetId)
             return (
               <article className="g-item" key={c.id}>
                 <div className="g-item-head">
@@ -113,6 +121,9 @@ export default function GameClues() {
                   <span className="g-badge">{collected ? '已收录' : '未收录'}</span>
                   <span className="g-item-meta">{c.source}</span>
                 </div>
+                {image ? (
+                  <img className="g-clue-img" src={image} alt={c.title} width={1024} height={1024} loading="lazy" />
+                ) : null}
                 <p className="g-item-text">{c.summary}</p>
                 <div className="g-tags">
                   {scene && <span className="g-tag">场景 · {scene}</span>}
@@ -138,6 +149,22 @@ export default function GameClues() {
           })}
         </div>
       )}
+
+      <div className="g-panel">
+        <h2>道具与线索图鉴</h2>
+        <p className="g-note">图片由统一资产系统提供（assetId 关联），古琴与箜篌为两种不同乐器。</p>
+        <div className="g-gallery">
+          {gallery.map((a) => (
+            <figure className="g-gallery-item" key={a.assetId}>
+              <img src={resolveAssetUrl(a.assetId) ?? ''} alt={a.name} width={1024} height={1024} loading="lazy" />
+              <figcaption>
+                <strong>{a.name}</strong>
+                <span>{a.description}</span>
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </div>
 
       <div className="g-panel">
         <h2>待作者确认（{pending.length}）</h2>

@@ -644,3 +644,49 @@
     grid-template-columns: 96px minmax(0, 1fr);
   }
 }
+
+/* ── 线索图与道具图鉴 ── */
+.g-clue-img {
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 0.4rem 0 0.6rem;
+  object-fit: contain;
+  border: 1px solid rgba(176, 141, 87, 0.35);
+  background: rgba(12, 14, 22, 0.6);
+}
+
+.g-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 0.9rem;
+  margin-top: 0.8rem;
+}
+
+.g-gallery-item {
+  margin: 0;
+  padding: 0.6rem;
+  border: 1px solid rgba(176, 141, 87, 0.3);
+  background: rgba(12, 14, 22, 0.55);
+}
+
+.g-gallery-item img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+}
+
+.g-gallery-item figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.g-gallery-item figcaption span {
+  color: #b9b2a4;
+}

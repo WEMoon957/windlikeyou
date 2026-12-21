@@ -145,6 +145,7 @@ export const clues: ClueSummary[] = [
   {
     id: 'clue-lingxi-trace',
     title: '异常灵息',
+    imageAssetId: 'clue-lingxi-trace',
     summary: '若葵的灵力探入李俊颖胸口时，一缕黑气主动缠了上来。它会吞噬灵力，还会模仿灵息——这不是寻常妖气留下的痕迹。',
     source: '第二章《无声之城》',
     sceneId: 'scene-ruyi',
@@ -163,6 +164,7 @@ export const clues: ClueSummary[] = [
   {
     id: 'clue-half-maple',
     title: '半片枫叶印记',
+    imageAssetId: 'clue-half-maple-leaf',
     summary: '若葵以银针划过白纸，纸面显出暗红色的纹路，像一片枫叶，却只有半边完整。半年前，她在落枫山发现的受伤妖兽身上也有类似印记。',
     source: '第二章《无声之城》',
     sceneId: 'scene-luofeng',
@@ -199,6 +201,7 @@ export const clues: ClueSummary[] = [
   {
     id: 'clue-anon-letter',
     title: '没有署名的信',
+    imageAssetId: 'item-key-letter',
     summary: '信封没有署名，只有一片干枯的枫叶。信里只有一行字：摘星台的琴，还在。',
     source: '第二章《无声之城》',
     sceneId: 'scene-city',
@@ -217,6 +220,7 @@ export const clues: ClueSummary[] = [
   {
     id: 'clue-guqin',
     title: '摘星台的古琴',
+    imageAssetId: 'item-guqin',
     summary: '琴身内侧慢慢浮现出一道暗红色的半片枫叶纹路，下方还有一行极小的字：以声为引，以血为门。',
     source: '第三章《摘星台的琴》',
     sceneId: 'scene-zhaixing',
