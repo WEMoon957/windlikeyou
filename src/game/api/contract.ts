@@ -1,0 +1,352 @@
+import type { Character } from '../../data/characters'
+
+/** 内容状态：仅 approved / published 可进入发布版本（开发方案 §7.7） */
+export type ContentStatus = 'draft' | 'pending_author' | 'approved' | 'published'
+
+export interface GuestSession {
+  guestId: string
+  createdAt: string
+  /** 原型阶段恒为 null；后端落地后由服务端签发 */
+  account: null | { accountId: string; maskedEmail: string }
+}
+
+export interface PlayerStats {
+  cluesCollected: number
+  endingsUnlocked: number
+  chaptersCompleted: number
+}
+
+export interface PlayerProfile {
+  guestId: string
+  currentChapterId: string | null
+  currentNodeId: string | null
+  variables: Record<string, string | number | boolean>
+  collectedClueIds: string[]
+  stats: PlayerStats
+  updatedAt: string
+}
+
+export interface ChapterSummary {
+  id: string
+  number: string
+  title: string
+  /** 对应的小说章节 id（只读引用） */
+  sourceChapterId: string
+  cover: string
+  coverAlt: string
+  status: ContentStatus
+  version: number
+  playable: boolean
+  note: string
+  summary: string
+}
+
+export interface SceneSummary {
+  id: string
+  name: string
+  image: string
+  imageAlt: string
+  description: string
+  status: ContentStatus
+  investigable: boolean
+  note: string
+}
+
+export interface ClueSummary {
+  id: string
+  title: string
+  summary: string
+  /** 出处（已发布章节） */
+  source: string
+  sceneId: string | null
+  relatedCharacterIds: string[]
+  status: ContentStatus
+}
+
+export interface EndingSummary {
+  id: string
+  title: string
+  kind: string
+  description: string
+  status: ContentStatus
+}
+
+/** 关系值只读：仅服务端剧情事件可写（开发方案 §7.4） */
+export interface RelationshipState {
+  characterId: string
+  kind: string
+  value: number
+}
+
+export interface PendingPlaceholder {
+  id: string
+  title: string
+  status: ContentStatus
+}
+
+export interface SaveSlot {
+  slot: number
+  name: string
+  chapterId: string | null
+  chapterVersion: number | null
+  nodeId: string | null
+  variables: Record<string, string | number | boolean>
+  collectedClueIds: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export type Scalar = string | number | boolean
+export type Variables = Record<string, Scalar>
+
+/* ---------------- 剧情推进（服务端状态机） ---------------- */
+
+export type AdvanceActionType = 'choice' | 'continue' | 'interact'
+
+export interface AdvanceAction {
+  type: AdvanceActionType
+  targetId?: string
+}
+
+/** 客户端只提交「当前节点 + 动作」；任何状态字段都会被服务端拒绝 */
+export interface AdvanceInput {
+  chapterId: string
+  chapterVersion: number
+  nodeId: string
+  action: AdvanceAction
+}
+
+export interface NodeChoice {
+  id: string
+  kind: 'choice' | 'next' | 'interact'
+  label: string
+  /** 服务端已求值：条件是否满足 */
+  available: boolean
+}
+
+export interface NodeView {
+  id: string
+  type: string
+  speaker: string | null
+  sceneId: string | null
+  text: string
+  choices: NodeChoice[]
+}
+
+export type EngineEvent =
+  | { type: 'variable_changed'; key: string; value: Scalar }
+  | { type: 'clue_granted'; clueId: string }
+  | { type: 'relationship_changed'; characterId: string; kind: string; delta: number; value: number }
+  | { type: 'ending_unlocked'; endingId: string }
+  | { type: 'chapter_completed'; chapterId: string }
+
+export interface AdvanceState {
+  chapterId: string
+  chapterVersion: number
+  nodeId: string
+  variables: Variables
+  stats: PlayerStats
+}
+
+export interface AdvanceResult {
+  eventId: string
+  idempotent: boolean
+  node: NodeView
+  state: AdvanceState
+  events: EngineEvent[]
+  chapterCompleted: boolean
+  ending: EndingSummary | null
+}
+
+export interface ChapterNodes {
+  chapterId: string
+  version: number
+  nodes: NodeView[]
+}
+
+/* ---------------- 本地数据迁移（qf-game:* → 云端） ---------------- */
+
+export interface LocalMigrationProfile {
+  collectedClueIds: string[]
+  variables: Variables
+  currentChapterId: string | null
+  currentNodeId: string | null
+}
+
+export interface LocalMigrationSave {
+  slot: number
+  name: string
+  chapterId: string | null
+  nodeId: string | null
+  variables: Variables
+  collectedClueIds: string[]
+}
+
+/** 只包含 qf-game: 的白名单字段，不含任何 qf-rk:* 数据 */
+export interface LocalMigrationPayload {
+  sourceGuestId: string
+  profile: LocalMigrationProfile
+  saves: LocalMigrationSave[]
+}
+
+export interface MigrationRejectedItem {
+  path: string
+  reason: string
+}
+
+export type MigrationConflict =
+  | { type: 'SAVE_SLOT'; slot: number; cloud: { name: string; updatedAt: string } }
+  | { type: 'PROGRESS'; cloud: { chapterId: string | null; nodeId: string | null } }
+
+export interface MigrationPreview {
+  fingerprint: string
+  idempotencyKey: string
+  accepted: {
+    clues: string[]
+    saves: number[]
+    variables: string[]
+    position: { chapterId: string | null; nodeId: string | null } | null
+  }
+  rejected: MigrationRejectedItem[]
+  conflicts: MigrationConflict[]
+  canCommit: true
+}
+
+export type MigrationConflictPolicy = 'skip' | 'overwrite'
+export type MigrationSelectionAction = 'skip' | 'write_empty_slot' | 'overwrite'
+
+export interface MigrationSelection {
+  slot: number
+  action: MigrationSelectionAction
+}
+
+export interface MigrationCommitInput {
+  idempotencyKey: string
+  conflictPolicy: MigrationConflictPolicy
+  selections: MigrationSelection[]
+  payload: LocalMigrationPayload
+}
+
+export interface MigrationSummary {
+  cluesGranted: number
+  savesWritten: number
+  conflictsSkipped: number
+  overwrittenSlots: number[]
+  variablesWritten: number
+  positionWritten: boolean
+  rejected: MigrationRejectedItem[]
+}
+
+export interface MigrationCommitResult {
+  migrationId: string
+  status: 'committed'
+  replayed: boolean
+  result: MigrationSummary
+}
+
+export interface MigrationStatus {
+  id: string
+  status: string
+  result: unknown
+  error: { code: string | null; message: string | null } | null
+  createdAt: string
+  committedAt: string | null
+}
+
+export interface CollectResult {
+  clueId: string
+  collected: boolean
+  /** 重复提交同一线索时为 true，不重复发放 */
+  idempotent: boolean
+}
+
+export interface BindResult {
+  mode: 'placeholder'
+  message: string
+}
+
+export type CharacterEntry = Character
+
+export type GameApiMode = 'local' | 'http'
+export type VerificationPurpose = 'register' | 'bind'
+
+export interface LoadedSave extends SaveSlot {
+  /** 存档绑定的章节版本与当前发布版本不同（节点仍存在） */
+  contentUpdated?: boolean
+  /** 存档中已下架而被跳过的线索数 */
+  cluesSkipped?: number
+}
+
+/**
+ * 玩家侧服务契约。Phase 1 由本地 Mock（localStorage）实现；
+ * 后端落地后只替换实现，玩法代码不改。user_id 一律由服务端从会话注入，禁止前端传入。
+ * 账号、推进与迁移相关方法仅 HTTP 模式可用，本地模式调用会抛出「不支持」。
+ */
+export interface GameApi {
+  /** local = 本地 Mock（线上默认，不依赖后端）；http = 真实后端 */
+  readonly mode: GameApiMode
+  getSession(): Promise<GuestSession>
+  /** 本地模式的占位绑定流程；HTTP 模式请使用 bind(email, password, code) */
+  bindAccount(email: string): Promise<BindResult>
+  sendVerificationCode(email: string, purpose: VerificationPurpose): Promise<void>
+  register(email: string, password: string, code: string): Promise<GuestSession>
+  login(email: string, password: string): Promise<GuestSession>
+  logout(): Promise<void>
+  /** 游客原地升级为账号：同一主体，云端游客数据保留 */
+  bind(email: string, password: string, code: string): Promise<GuestSession>
+  getProfile(): Promise<PlayerProfile>
+  listChapters(): Promise<ChapterSummary[]>
+  listScenes(): Promise<SceneSummary[]>
+  listCharacters(): Promise<CharacterEntry[]>
+  listClues(): Promise<ClueSummary[]>
+  listEndings(): Promise<EndingSummary[]>
+  listPendingPlaceholders(): Promise<PendingPlaceholder[]>
+  /** 服务端已发放的线索 id（只读） */
+  listMyClues(): Promise<string[]>
+  getRelationships(): Promise<RelationshipState[]>
+  listSaves(): Promise<SaveSlot[]>
+  /** overwrite 必须显式为 true 才会覆盖已有槽位（HTTP 模式由服务端强制） */
+  createSave(slot: number, name?: string, overwrite?: boolean): Promise<SaveSlot>
+  loadSave(slot: number): Promise<LoadedSave>
+  deleteSave(slot: number): Promise<void>
+  /** 仅本地模式可用；HTTP 模式下线索只由剧情事件发放 */
+  collectClue(clueId: string): Promise<CollectResult>
+  advance(input: AdvanceInput): Promise<AdvanceResult>
+  listNodes(chapterId: string): Promise<ChapterNodes>
+  getContentVersion(): Promise<string>
+  previewMigration(payload: LocalMigrationPayload): Promise<MigrationPreview>
+  commitMigration(input: MigrationCommitInput): Promise<MigrationCommitResult>
+  getMigration(migrationId: string): Promise<MigrationStatus>
+  /** 注销并清除当前主体数据；账号需传密码 */
+  resetAll(password?: string): Promise<void>
+}
+
+/** HTTP 模式的端点映射（与 server/src/modules 一一对应） */
+export const ENDPOINTS = {
+  getSession: { method: 'POST', path: '/api/game/session' },
+  sendVerificationCode: { method: 'POST', path: '/api/game/auth/code' },
+  register: { method: 'POST', path: '/api/game/auth/register' },
+  login: { method: 'POST', path: '/api/game/auth/login' },
+  logout: { method: 'POST', path: '/api/game/auth/logout' },
+  bind: { method: 'POST', path: '/api/game/session/bind' },
+  getProfile: { method: 'GET', path: '/api/game/me/profile' },
+  listChapters: { method: 'GET', path: '/api/game/chapters' },
+  listScenes: { method: 'GET', path: '/api/game/scenes' },
+  listCharacters: { method: 'GET', path: '/api/game/characters' },
+  listClues: { method: 'GET', path: '/api/game/clues' },
+  listEndings: { method: 'GET', path: '/api/game/endings' },
+  listPendingPlaceholders: { method: 'GET', path: '/api/game/pending-placeholders' },
+  getContentVersion: { method: 'GET', path: '/api/game/content/version' },
+  listMyClues: { method: 'GET', path: '/api/game/me/clues' },
+  getRelationships: { method: 'GET', path: '/api/game/me/relationships' },
+  listSaves: { method: 'GET', path: '/api/game/me/saves' },
+  createSave: { method: 'PUT', path: '/api/game/me/saves/{slot}' },
+  loadSave: { method: 'POST', path: '/api/game/me/saves/{slot}/load' },
+  deleteSave: { method: 'DELETE', path: '/api/game/me/saves/{slot}' },
+  advance: { method: 'POST', path: '/api/game/me/advance' },
+  listNodes: { method: 'GET', path: '/api/game/chapters/{id}/nodes' },
+  previewMigration: { method: 'POST', path: '/api/game/me/migration/preview' },
+  commitMigration: { method: 'POST', path: '/api/game/me/migration/commit' },
+  getMigration: { method: 'GET', path: '/api/game/me/migration/{id}' },
+  resetAll: { method: 'DELETE', path: '/api/game/me' },
+} as const
