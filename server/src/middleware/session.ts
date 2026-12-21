@@ -160,6 +160,15 @@ export function requireAccount(req: Request, _res: Response, next: NextFunction)
   next()
 }
 
+/** 作者后台守卫：角色取自会话用户，未登录 401、角色不符 403 */
+export function requireAuthor(req: Request, _res: Response, next: NextFunction) {
+  if (!req.auth) return next(new AppError('AUTH_REQUIRED', '请先登录作者账号'))
+  if (req.auth.role !== 'author' && req.auth.role !== 'admin') {
+    return next(new AppError('FORBIDDEN', '该操作需要作者权限'))
+  }
+  next()
+}
+
 let lastPruneAt = 0
 
 /**

@@ -15,6 +15,7 @@ import type { Logger } from '../src/logger'
 import { resetPruneThrottle } from '../src/middleware/session'
 import { createOutboxMailer } from '../src/services/mailer'
 import type { Mail } from '../src/services/mailer'
+import { hashToken, newSessionToken } from '../src/utils/crypto'
 import { seedTestContent } from './fixtures'
 
 export interface TestContext {
@@ -141,6 +142,36 @@ export function lastCode(ctx: TestContext): string {
   const match = /\b(\d{6})\b/.exec(mail.text)
   if (!match) throw new Error(`邮件中没有验证码：${mail.text}`)
   return match[1]
+}
+
+/** 创建指定角色的用户并签发会话（作者后台测试用；令牌通过 Authorization 头携带） */
+export async function createRoleClient(
+  ctx: TestContext,
+  role: 'player' | 'author' | 'admin',
+): Promise<TestClient & { userId: string }> {
+  const { rows } = await ctx.db.query<{ id: string }>(
+    `INSERT INTO users (kind, role) VALUES ('guest', $1) RETURNING id`,
+    [role],
+  )
+  const userId = rows[0].id
+  const token = newSessionToken()
+  await ctx.db.query(
+    `INSERT INTO user_sessions (user_id, token_hash, kind, expires_at)
+     VALUES ($1, $2, 'guest', now() + interval '1 day')`,
+    [userId, hashToken(token)],
+  )
+  const base = createClient(ctx)
+  return {
+    userId,
+    get token() {
+      return base.token
+    },
+    request: (method, path, init = {}) =>
+      base.request(method, path, {
+        ...init,
+        headers: { authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+      }),
+  }
 }
 
 /** 生成符合格式要求的幂等键 */

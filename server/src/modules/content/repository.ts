@@ -1,6 +1,10 @@
 import type { Queryable } from '../../database/client'
+import { forUser } from '../../database/repositories/userScope'
 import { STORY_SLUG } from '../../database/seedContent'
 import { sha256 } from '../../utils/crypto'
+import { evaluateConditions } from '../advance/engine'
+import type { ConditionRow, EngineState } from '../advance/engine'
+import { loadEngineState } from '../advance/service'
 
 /** 与前端 src/game/api/contract.ts 的 DTO 一一对应（id 即 code） */
 export interface ChapterSummary {
@@ -15,6 +19,10 @@ export interface ChapterSummary {
   playable: boolean
   note: string
   summary: string
+  /** 章节封面资产（assetId，不含文件路径） */
+  coverAssetId?: string
+  /** 章节解锁条件是否满足（无玩家上下文时恒为 true） */
+  unlocked: boolean
 }
 
 export interface SceneSummary {
@@ -67,9 +75,15 @@ export interface PendingPlaceholder {
   status: string
 }
 
+export interface ListChaptersOptions {
+  /** 会话用户；缺省（匿名）时 unlocked 恒为 true */
+  userId?: string
+}
+
 /** 只返回已发布、未软删除的内容；未审核内容在任何读取接口都不可见 */
-export async function listChapters(db: Queryable): Promise<ChapterSummary[]> {
+export async function listChapters(db: Queryable, options: ListChaptersOptions = {}): Promise<ChapterSummary[]> {
   const { rows } = await db.query<{
+    id: string
     code: string
     number_label: string
     title: string
@@ -81,15 +95,38 @@ export async function listChapters(db: Queryable): Promise<ChapterSummary[]> {
     playable: boolean
     note: string
     summary: string
+    cover_asset_id: string | null
   }>(
-    `SELECT c.code, c.number_label, c.title, c.source_chapter_id, c.cover, c.cover_alt,
-            c.status, c.version, c.playable, c.note, c.summary
+    `SELECT c.id, c.code, c.number_label, c.title, c.source_chapter_id, c.cover, c.cover_alt,
+            c.status, c.version, c.playable, c.note, c.summary, c.cover_asset_id
      FROM story_chapters c
      JOIN stories s ON s.id = c.story_id AND s.slug = $1
      WHERE c.status = 'published' AND c.deleted_at IS NULL
      ORDER BY c.sort_order, c.code`,
     [STORY_SLUG],
   )
+
+  // 章节解锁条件：story_conditions.owner_type = 'chapter'
+  const unlockConditions = new Map<string, ConditionRow[]>()
+  if (rows.length > 0) {
+    const { rows: conditionRows } = await db.query<ConditionRow & { owner_id: string }>(
+      `SELECT owner_id, kind, subject, operator, value FROM story_conditions
+       WHERE owner_type = 'chapter' AND owner_id = ANY($1::uuid[]) ORDER BY sort_order`,
+      [rows.map((r) => r.id)],
+    )
+    for (const row of conditionRows) {
+      const list = unlockConditions.get(row.owner_id) ?? []
+      list.push({ kind: row.kind, subject: row.subject, operator: row.operator, value: row.value })
+      unlockConditions.set(row.owner_id, list)
+    }
+  }
+
+  let state: EngineState | null = null
+  if (options.userId) {
+    const story = await db.query<{ id: string }>('SELECT id FROM stories WHERE slug = $1', [STORY_SLUG])
+    if (story.rows[0]) state = await loadEngineState(forUser(db, options.userId), db, story.rows[0].id)
+  }
+
   return rows.map((r) => ({
     id: r.code,
     number: r.number_label,
@@ -102,6 +139,8 @@ export async function listChapters(db: Queryable): Promise<ChapterSummary[]> {
     playable: r.playable,
     note: r.note,
     summary: r.summary,
+    ...(r.cover_asset_id ? { coverAssetId: r.cover_asset_id } : {}),
+    unlocked: state ? evaluateConditions(unlockConditions.get(r.id) ?? [], state) : true,
   }))
 }
 

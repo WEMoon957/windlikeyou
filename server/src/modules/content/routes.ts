@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import type { AppDeps } from '../../types'
-import { asyncRoute, sendCacheable } from '../../utils/http'
+import { asyncRoute, noStore, sendCacheable } from '../../utils/http'
+import { listPublicAssets } from '../assets/repository'
 import {
   contentVersion,
   listChapters,
@@ -17,7 +18,16 @@ export function createContentRouter(deps: AppDeps): Router {
 
   router.get(
     '/chapters',
-    asyncRoute(async (req, res) => sendCacheable(req, res, await listChapters(deps.db))),
+    asyncRoute(async (req, res) => {
+      const chapters = await listChapters(deps.db, { userId: req.auth?.userId })
+      // unlocked 因人而异：带会话的响应不能进公共缓存
+      if (req.auth) {
+        noStore(res)
+        res.json(chapters)
+        return
+      }
+      sendCacheable(req, res, chapters)
+    }),
   )
   router.get(
     '/scenes',
@@ -38,6 +48,11 @@ export function createContentRouter(deps: AppDeps): Router {
   router.get(
     '/pending-placeholders',
     asyncRoute(async (req, res) => sendCacheable(req, res, await listPendingPlaceholders(deps.db))),
+  )
+  // 可用图片资产清单：只返回 approved / published
+  router.get(
+    '/assets',
+    asyncRoute(async (req, res) => sendCacheable(req, res, await listPublicAssets(deps.db))),
   )
   router.get(
     '/content/version',

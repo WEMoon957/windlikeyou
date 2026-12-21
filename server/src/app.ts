@@ -4,11 +4,14 @@ import express from 'express'
 import type { Express, Request, Response } from 'express'
 import type { AppDeps } from './types'
 import { errorHandler, notFoundHandler } from './middleware/errorHandler'
+import { cors } from './middleware/cors'
 import { createRateLimiter, ipKeyFactory, MINUTE, userKeyFactory } from './middleware/rateLimit'
 import { requestContext } from './middleware/requestContext'
 import { originGuard, rejectIdentityFields } from './middleware/security'
 import { createSessionResolver } from './middleware/session'
+import { createAuthorAssetsRouter } from './modules/assets/routes'
 import { createAuthRouter } from './modules/auth/routes'
+import { createAuthorRouter } from './modules/author/routes'
 import { createContentRouter } from './modules/content/routes'
 import { createMigrationRouter } from './modules/migration/routes'
 import { createPlayersRouter } from './modules/players/routes'
@@ -28,6 +31,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
   if (config.TRUST_PROXY === '1') app.set('trust proxy', 1)
 
   app.use(requestContext(logger))
+  app.use(cors(config))
   app.use(express.json({ limit: '512kb' }))
   app.use(originGuard(config))
   app.use(createSessionResolver(db, config))
@@ -68,6 +72,9 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
 
   game.use(createAuthRouter(deps))
   game.use(contentLimit, userReadLimit, createContentRouter(deps))
+  // 作者后台：角色守卫在各自 router 内（未登录 401、角色不符 403）
+  game.use('/author/assets', createAuthorAssetsRouter(deps))
+  game.use('/author', createAuthorRouter(deps))
   game.use(createPlayersRouter(deps))
   game.use(createMigrationRouter(deps))
   // 未匹配的 /api/game/* 路径统一 404（不落到玩家路由的会话校验上）

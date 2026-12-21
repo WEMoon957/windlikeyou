@@ -27,6 +27,8 @@ const EnvSchema = z.object({
   /** IP 哈希盐；缺省时每次启动随机生成（仅用于限流与审计，不要求跨重启稳定） */
   IP_HASH_SALT: z.string().min(8).optional(),
   RATE_LIMIT_ENABLED: z.enum(['0', '1']).default('1'),
+  /** 资产文件根目录；配置后才会做文件存在性检查（缺失检测的 fileChecked） */
+  ASSETS_DIR: z.string().min(1).optional(),
 })
 
 export type Config = z.infer<typeof EnvSchema> & {

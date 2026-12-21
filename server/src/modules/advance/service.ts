@@ -21,14 +21,24 @@ export interface ChoiceView {
   kind: 'choice' | 'next' | 'interact'
   label: string
   available: boolean
+  /** 目标节点 id（相邻场景预加载与调试用） */
+  target: string
 }
 
 export interface NodeView {
   id: string
   type: string
   speaker: string | null
+  /** 说话者显示名（姓名牌用） */
+  speakerName: string | null
   sceneId: string | null
   text: string
+  /** 是否为章节入口节点 */
+  entry: boolean
+  /** 正史节点 / 游戏原创分支 */
+  origin: string
+  /** 节点视觉表现：只含 assetId，由资产注册表解析成图片 */
+  visual?: unknown
   choices: ChoiceView[]
 }
 
@@ -68,7 +78,11 @@ interface NodeRow {
   type: string
   text: string
   is_entry: boolean
+  origin: string
+  status: string
+  visual: unknown
   speaker_code: string | null
+  speaker_name: string | null
   scene_code: string | null
 }
 
@@ -78,6 +92,7 @@ interface ChoiceRow {
   code: string
   label: string
   target_node_id: string
+  target_code: string
 }
 
 interface OwnedConditionRow extends ConditionRow {
@@ -86,11 +101,26 @@ interface OwnedConditionRow extends ConditionRow {
 }
 
 const NODE_SELECT = `
-  SELECT n.id, n.code, n.chapter_id, n.version, n.type, n.text, n.is_entry,
-         ch.code AS speaker_code, sc.code AS scene_code
+  SELECT n.id, n.code, n.chapter_id, n.version, n.type, n.text, n.is_entry, n.origin, n.status, n.visual,
+         ch.code AS speaker_code, ch.name AS speaker_name, sc.code AS scene_code
   FROM story_nodes n
   LEFT JOIN story_characters ch ON ch.id = n.speaker_character_id
   LEFT JOIN story_scenes sc ON sc.id = n.scene_id`
+
+const CHOICE_SELECT = `
+  SELECT c.id, c.kind, c.code, c.label, c.target_node_id, t.code AS target_code
+  FROM story_choices c
+  JOIN story_nodes t ON t.id = c.target_node_id`
+
+/** 章节解锁条件（story_conditions.owner_type = 'chapter'） */
+async function loadChapterConditions(tx: Queryable, chapterId: string): Promise<ConditionRow[]> {
+  const { rows } = await tx.query<ConditionRow>(
+    `SELECT kind, subject, operator, value FROM story_conditions
+     WHERE owner_type = 'chapter' AND owner_id = $1 ORDER BY sort_order`,
+    [chapterId],
+  )
+  return rows
+}
 
 /** 读取玩家当前状态，作为条件求值与效果应用的唯一依据 */
 export async function loadEngineState(scope: UserScope, tx: Queryable, storyId: string): Promise<EngineState> {
@@ -155,13 +185,28 @@ async function loadNodeView(tx: Queryable, nodeId: string, state: EngineState): 
   const node = nodeRows.rows[0]
   if (!node) throw new Error('内容配置错误：节点不存在')
 
-  const choiceRows = await tx.query<ChoiceRow>(
-    'SELECT id, kind, code, label, target_node_id FROM story_choices WHERE node_id = $1 ORDER BY sort_order, code',
-    [nodeId],
-  )
+  const visual =
+    node.visual && typeof node.visual === 'object' && Object.keys(node.visual as object).length > 0
+      ? node.visual
+      : undefined
+  const base = {
+    id: node.code,
+    type: node.type,
+    speaker: node.speaker_code,
+    speakerName: node.speaker_name,
+    sceneId: node.scene_code,
+    text: node.text,
+    entry: node.is_entry,
+    origin: node.origin,
+    ...(visual ? { visual } : {}),
+  }
+
+  const choiceRows = await tx.query<ChoiceRow>(`${CHOICE_SELECT} WHERE c.node_id = $1 ORDER BY c.sort_order, c.code`, [
+    nodeId,
+  ])
   const choices = choiceRows.rows
   if (choices.length === 0) {
-    return { id: node.code, type: node.type, speaker: node.speaker_code, sceneId: node.scene_code, text: node.text, choices: [] }
+    return { ...base, choices: [] }
   }
 
   const conditionRows = await tx.query<OwnedConditionRow>(
@@ -181,15 +226,12 @@ async function loadNodeView(tx: Queryable, nodeId: string, state: EngineState): 
   }
 
   return {
-    id: node.code,
-    type: node.type,
-    speaker: node.speaker_code,
-    sceneId: node.scene_code,
-    text: node.text,
+    ...base,
     choices: choices.map((c) => ({
       id: c.code,
       kind: c.kind,
       label: c.label,
+      target: c.target_code,
       available:
         evaluateConditions(byOwner.get(`choice:${c.id}`) ?? [], state) &&
         evaluateConditions(byOwner.get(`node:${c.target_node_id}`) ?? [], state),
@@ -242,6 +284,12 @@ async function runAdvance(
     })
   }
 
+  // 1.5 章节解锁条件（story_conditions.owner_type='chapter'）不满足时拒绝进入
+  const engineState = await loadEngineState(scope, tx, story.id)
+  if (!evaluateConditions(await loadChapterConditions(tx, chapter.id), engineState)) {
+    throw new AppError('CHAPTER_LOCKED', '章节尚未解锁', { chapterId: input.chapterId })
+  }
+
   // 2. 节点必须属于该章节该版本
   const nodeRows = await tx.query<NodeRow>(`${NODE_SELECT} WHERE n.chapter_id = $1 AND n.version = $2 AND n.code = $3`, [
     chapter.id,
@@ -268,9 +316,9 @@ async function runAdvance(
   // 4. 动作必须属于该节点
   const choiceKind = ACTION_TO_CHOICE_KIND[input.action.type]
   const choiceRows = await tx.query<ChoiceRow>(
-    `SELECT id, kind, code, label, target_node_id FROM story_choices
-     WHERE node_id = $1 AND kind = $2 AND ($3::text IS NULL OR code = $3)
-     ORDER BY sort_order, code`,
+    `${CHOICE_SELECT}
+     WHERE c.node_id = $1 AND c.kind = $2 AND ($3::text IS NULL OR c.code = $3)
+     ORDER BY c.sort_order, c.code`,
     [node.id, choiceKind, input.action.targetId ?? null],
   )
   const choice = choiceRows.rows[0]
@@ -283,9 +331,12 @@ async function runAdvance(
   if (!target || target.chapter_id !== chapter.id || target.version !== chapter.version) {
     throw new Error('内容配置错误：选项指向了其他章节版本的节点')
   }
+  // 未过审 / 未发布的节点不可推进
+  if (target.status !== 'approved' && target.status !== 'published') {
+    throw new AppError('NODE_NOT_REACHABLE', '目标节点尚未发布')
+  }
 
   // 5. 条件与效果全部在服务端求值
-  const engineState = await loadEngineState(scope, tx, story.id)
   const conditionRows = await tx.query<ConditionRow>(
     `SELECT kind, subject, operator, value FROM story_conditions
      WHERE (owner_type = 'choice' AND owner_id = $1) OR (owner_type = 'node' AND owner_id = $2)
@@ -495,10 +546,15 @@ export async function listNodes(
     }
 
     const nodeRows = await tx.query<{ id: string }>(
-      'SELECT id FROM story_nodes WHERE chapter_id = $1 AND version = $2 ORDER BY sort_order, code',
+      `SELECT id FROM story_nodes
+       WHERE chapter_id = $1 AND version = $2 AND status IN ('approved', 'published')
+       ORDER BY sort_order, code`,
       [chapter.id, chapter.version],
     )
     const state = await loadEngineState(scope, tx, story.id)
+    if (!evaluateConditions(await loadChapterConditions(tx, chapter.id), state)) {
+      throw new AppError('CHAPTER_LOCKED', '章节尚未解锁', { chapterId: chapterCode })
+    }
     const nodes: NodeView[] = []
     for (const row of nodeRows.rows) nodes.push(await loadNodeView(tx, row.id, state))
 
