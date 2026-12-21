@@ -1,0 +1,176 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate, useParams } from 'react-router-dom'
+import { gameApi } from '../api'
+import { setRemoteAssets } from '../assets/registry'
+import type { AdvanceResult, ChapterNodes, ClueSummary, EndingSummary, NodeChoice, NodeView } from '../api/contract'
+import { VnStage } from '../components/vn/VnStage'
+import { useGame } from '../GameContext'
+import '../styles/vn.css'
+
+const KIND_TO_ACTION = { next: 'continue', choice: 'choice', interact: 'interact' } as const
+
+const visualAssetIds = (node: NodeView | undefined): string[] => {
+  const v = node?.visual
+  if (!v) return []
+  return [v.background, v.illustration, ...(v.characters ?? []).map((c) => c.assetId)].filter((id): id is string => !!id)
+}
+
+/**
+ * 视觉小说播放器：节点视觉表现全部来自剧情数据（assetId），这里只负责渲染与交互。
+ * 任何状态变化（变量、线索、结局、章节完成）都由引擎在 advance 内写入，界面只读。
+ */
+export default function GameStoryPlayer() {
+  const { chapterId } = useParams<{ chapterId: string }>()
+  const navigate = useNavigate()
+  const { refresh } = useGame()
+
+  const [data, setData] = useState<ChapterNodes | null>(null)
+  const [currentId, setCurrentId] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [ending, setEnding] = useState<EndingSummary | null>(null)
+  const [toasts, setToasts] = useState<{ id: string; title: string }[]>([])
+  const [chapterTitle, setChapterTitle] = useState('')
+  const clueTitles = useRef(new Map<string, string>())
+
+  const load = useCallback(
+    async (mode: 'resume' | 'restart') => {
+      if (!chapterId) return
+      setError(null)
+      try {
+        const [nodes, clues, chapters] = await Promise.all([
+          gameApi.listNodes(chapterId),
+          gameApi.listClues().catch(() => [] as ClueSummary[]),
+          gameApi.listChapters().catch(() => []),
+          gameApi
+            .listAssets()
+            .then(setRemoteAssets)
+            .catch(() => undefined),
+        ])
+        for (const c of clues) clueTitles.current.set(c.id, c.title)
+        const summary = chapters.find((c) => c.id === nodes.chapterId)
+        setChapterTitle(summary ? `${summary.number}　${summary.title}` : nodes.chapterId)
+        const entry = nodes.nodes.find((n) => n.entry) ?? nodes.nodes[0]
+        if (!entry) throw new Error('章节没有可玩节点')
+
+        let startId = entry.id
+        if (mode === 'resume') {
+          const profile = await gameApi.getProfile()
+          if (profile.currentChapterId === nodes.chapterId && profile.currentNodeId) {
+            const resumed = nodes.nodes.find((n) => n.id === profile.currentNodeId)
+            if (resumed) startId = resumed.id
+          }
+        }
+        setData(nodes)
+        setCurrentId(startId)
+        setEnding(null)
+        setToasts([])
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '章节载入失败')
+      }
+    },
+    [chapterId],
+  )
+
+  useEffect(() => {
+    void load('resume')
+  }, [load])
+
+  const current = useMemo(
+    () => (data && currentId ? data.nodes.find((n) => n.id === currentId) ?? null : null),
+    [currentId, data],
+  )
+
+  const adjacentAssetIds = useMemo(() => {
+    if (!data || !current) return []
+    const ids = new Set<string>()
+    for (const choice of current.choices) {
+      const target = choice.target ? data.nodes.find((n) => n.id === choice.target) : undefined
+      for (const id of visualAssetIds(target)) ids.add(id)
+    }
+    return [...ids]
+  }, [current, data])
+
+  const onAction = useCallback(
+    async (choice: NodeChoice) => {
+      if (!data || !currentId || busy) return
+      setBusy(true)
+      setError(null)
+      try {
+        const result: AdvanceResult = await gameApi.advance({
+          chapterId: data.chapterId,
+          chapterVersion: data.version,
+          nodeId: currentId,
+          action: { type: KIND_TO_ACTION[choice.kind], targetId: choice.id },
+        })
+        setData((prev) =>
+          prev ? { ...prev, nodes: prev.nodes.map((n) => (n.id === result.node.id ? result.node : n)) } : prev,
+        )
+        setCurrentId(result.node.id)
+        setEnding(result.ending)
+
+        const granted = result.events.filter((e) => e.type === 'clue_granted')
+        if (granted.length > 0) {
+          const items = granted.map((e) => ({
+            id: `${result.eventId}-${e.clueId}`,
+            title: clueTitles.current.get(e.clueId) ?? e.clueId,
+          }))
+          setToasts((prev) => [...prev, ...items])
+          window.setTimeout(() => {
+            setToasts((prev) => prev.filter((t) => !items.some((i) => i.id === t.id)))
+          }, 4200)
+        }
+        void refresh()
+      } catch (e) {
+        setError(e instanceof Error ? e.message : '推进失败')
+      } finally {
+        setBusy(false)
+      }
+    },
+    [busy, currentId, data, refresh],
+  )
+
+  if (error && !data) {
+    return (
+      <div className="vn-root vn-message">
+        <p>{error}</p>
+        <button type="button" className="vn-btn" onClick={() => navigate('/game/story')}>
+          返回章节列表
+        </button>
+      </div>
+    )
+  }
+
+  if (!data || !current) {
+    return (
+      <div className="vn-root vn-message">
+        <p>载入剧情中…</p>
+      </div>
+    )
+  }
+
+  return (
+    <>
+      <VnStage
+        chapterTitle={chapterTitle}
+        node={current}
+        busy={busy}
+        ending={ending}
+        adjacentAssetIds={adjacentAssetIds}
+        onAction={onAction}
+        onExit={() => navigate('/game/story')}
+        onReplay={() => void load('restart')}
+      />
+      {error ? (
+        <div className="vn-toast is-error" role="alert">
+          {error}
+        </div>
+      ) : null}
+      {toasts.map((t) => (
+        <div className="vn-toast" key={t.id} role="status">
+          获得线索：{t.title}
+        </div>
+      ))}
+    </>
+  )
+}

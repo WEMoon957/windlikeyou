@@ -1,4 +1,6 @@
 import type { Character } from '../../data/characters'
+import type { NodeVisual } from '../content/story/types'
+import type { GameAsset } from '../assets/types'
 
 /** 内容状态：仅 approved / published 可进入发布版本（开发方案 §7.7） */
 export type ContentStatus = 'draft' | 'pending_author' | 'approved' | 'published'
@@ -39,6 +41,10 @@ export interface ChapterSummary {
   playable: boolean
   note: string
   summary: string
+  /** 章节封面资产（通过 assetId 解析，不写死路径） */
+  coverAssetId?: string
+  /** 服务端/本地引擎已求值：章节解锁条件是否满足 */
+  unlocked?: boolean
 }
 
 export interface SceneSummary {
@@ -69,6 +75,8 @@ export interface EndingSummary {
   kind: string
   description: string
   status: ContentStatus
+  /** 结局插画资产（assetId） */
+  illustrationAssetId?: string
 }
 
 /** 关系值只读：仅服务端剧情事件可写（开发方案 §7.4） */
@@ -122,6 +130,8 @@ export interface NodeChoice {
   label: string
   /** 服务端已求值：条件是否满足 */
   available: boolean
+  /** 目标节点 id（用于相邻场景预加载与调试） */
+  target?: string
 }
 
 export interface NodeView {
@@ -131,6 +141,14 @@ export interface NodeView {
   sceneId: string | null
   text: string
   choices: NodeChoice[]
+  /** 说话者显示名（姓名牌用） */
+  speakerName?: string | null
+  /** 是否为章节入口节点 */
+  entry?: boolean
+  /** 正史节点 / 游戏原创分支 */
+  origin?: 'canon' | 'original'
+  /** 节点视觉表现：只含 assetId，由资产注册表解析成图片 */
+  visual?: NodeVisual
 }
 
 export type EngineEvent =
@@ -313,6 +331,8 @@ export interface GameApi {
   collectClue(clueId: string): Promise<CollectResult>
   advance(input: AdvanceInput): Promise<AdvanceResult>
   listNodes(chapterId: string): Promise<ChapterNodes>
+  /** 可用图片资产清单（只含 approved / published） */
+  listAssets(): Promise<GameAsset[]>
   getContentVersion(): Promise<string>
   previewMigration(payload: LocalMigrationPayload): Promise<MigrationPreview>
   commitMigration(input: MigrationCommitInput): Promise<MigrationCommitResult>
@@ -345,6 +365,7 @@ export const ENDPOINTS = {
   deleteSave: { method: 'DELETE', path: '/api/game/me/saves/{slot}' },
   advance: { method: 'POST', path: '/api/game/me/advance' },
   listNodes: { method: 'GET', path: '/api/game/chapters/{id}/nodes' },
+  listAssets: { method: 'GET', path: '/api/game/assets' },
   previewMigration: { method: 'POST', path: '/api/game/me/migration/preview' },
   commitMigration: { method: 'POST', path: '/api/game/me/migration/commit' },
   getMigration: { method: 'GET', path: '/api/game/me/migration/{id}' },

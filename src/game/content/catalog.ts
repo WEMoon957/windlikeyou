@@ -1,4 +1,5 @@
 import { chapters as novelChapters, parseBlocks } from '../../data/chapters'
+import { findStoryChapter, storyChapters } from './story'
 import type { ChapterSummary, ClueSummary, EndingSummary, PendingPlaceholder, RelationshipState, SceneSummary } from '../api/contract'
 
 const firstParagraph = (source: string) => {
@@ -6,20 +7,24 @@ const firstParagraph = (source: string) => {
   return first && first.type === 'p' ? first.text : ''
 }
 
-/** 剧情主线目录：条目已发布，可玩内容待作者确认（Phase 3） */
-export const gameChapters: ChapterSummary[] = novelChapters.map((c) => ({
-  id: `game-${c.id}`,
-  number: c.number,
-  title: c.title,
-  sourceChapterId: c.id,
-  cover: c.cover,
-  coverAlt: c.coverAlt,
-  status: 'published',
-  version: 1,
-  playable: false,
-  note: '改编内容待作者确认，Phase 3 上线',
-  summary: firstParagraph(c.source),
-}))
+/** 剧情主线目录：条目已发布；已有剧情数据的章节标记为可玩 */
+export const gameChapters: ChapterSummary[] = novelChapters.map((c) => {
+  const story = findStoryChapter(`game-${c.id}`)
+  return {
+    id: `game-${c.id}`,
+    number: c.number,
+    title: c.title,
+    sourceChapterId: c.id,
+    cover: c.cover,
+    coverAlt: c.coverAlt,
+    status: 'published',
+    version: story?.version ?? 1,
+    playable: !!story,
+    note: story ? story.note : '改编内容待作者确认',
+    summary: story ? story.summary : firstParagraph(c.source),
+    ...(story ? { coverAssetId: story.coverAssetId, unlocked: true } : {}),
+  }
+})
 
 /** 世界探索场景：场景条目已发布，可调查物件待作者确认 */
 export const scenes: SceneSummary[] = [
@@ -63,10 +68,89 @@ export const scenes: SceneSummary[] = [
     investigable: false,
     note: '可调查物件与调查结果文案待作者确认',
   },
+  {
+    id: 'scene-wusheng-street',
+    name: '无声之城街道',
+    image: '',
+    imageAlt: '青石长街与紧闭的铺门',
+    description: '王城的长街。十二年来不闻乐声，铺门开合之间只有脚步声。',
+    status: 'published',
+    investigable: false,
+    note: '可调查物件与调查结果文案待作者确认',
+  },
+  {
+    id: 'scene-palace-hall',
+    name: '承明殿',
+    image: '',
+    imageAlt: '御案、奏折与烛台',
+    description: '李烨批阅奏折的殿宇。密报与朱批都从这里发出。',
+    status: 'published',
+    investigable: false,
+    note: '可调查物件与调查结果文案待作者确认',
+  },
+  {
+    id: 'scene-ruyi-gate',
+    name: '如意坊门口',
+    image: '',
+    imageAlt: '如意坊的门脸与老枫树',
+    description: '如意坊临街的门脸。侍卫搜捕那一日，六个人就站在这里。',
+    status: 'published',
+    investigable: false,
+    note: '可调查物件与调查结果文案待作者确认',
+  },
+  {
+    id: 'scene-luofeng-night',
+    name: '落枫山·夜',
+    image: '',
+    imageAlt: '月色下的山影与薄雾',
+    description: '夜里的落枫山。伏击发生在山道深处。',
+    status: 'published',
+    investigable: false,
+    note: '可调查物件与调查结果文案待作者确认',
+  },
+  {
+    id: 'scene-tingyu',
+    name: '听雨殿',
+    image: '',
+    imageAlt: '晒药的庭院与枫树',
+    description: '萧如玉的住处。院中常年晒着药，窗边的木架上放着一只旧琴匣。',
+    status: 'published',
+    investigable: false,
+    note: '可调查物件与调查结果文案待作者确认',
+  },
+  {
+    id: 'scene-forbidden-gate',
+    name: '禁地入口',
+    image: '',
+    imageAlt: '沉睡的石门与藤蔓',
+    description: '落枫山深处的石门，沉睡了十二年。',
+    status: 'published',
+    investigable: false,
+    note: '石门之后的设定待作者确认',
+  },
+  {
+    id: 'scene-stone-chamber',
+    name: '神秘石室',
+    image: '',
+    imageAlt: '石壁与尘封的石台',
+    description: '山中一处不为人知的石室。',
+    status: 'published',
+    investigable: false,
+    note: '石室内的物件与用途待作者确认',
+  },
 ]
 
 /** 线索档案：全部改写自已发布正文，不含未确认的设定（开发方案 §7.8） */
 export const clues: ClueSummary[] = [
+  {
+    id: 'clue-lingxi-trace',
+    title: '异常灵息',
+    summary: '若葵的灵力探入李俊颖胸口时，一缕黑气主动缠了上来。它会吞噬灵力，还会模仿灵息——这不是寻常妖气留下的痕迹。',
+    source: '第二章《无声之城》',
+    sceneId: 'scene-ruyi',
+    relatedCharacterIds: ['ruokui', 'li-junying'],
+    status: 'published',
+  },
   {
     id: 'clue-black-qi',
     title: '吞噬灵力的黑气',
@@ -175,10 +259,22 @@ export const pendingPlaceholders: PendingPlaceholder[] = [
   { id: 'gap-objects', title: '可调查物件清单与调查结果文案', status: 'pending_author' },
   { id: 'gap-deduction', title: '线索组合与推理选项', status: 'pending_author' },
   { id: 'gap-relations', title: '人物关系数值与事件', status: 'pending_author' },
+  { id: 'gap-ambusher', title: '落枫山伏击者的身份与来历', status: 'pending_author' },
+  { id: 'gap-black-qi-origin', title: '黑气（噬灵咒）的来源', status: 'pending_author' },
+  { id: 'gap-xuanxiao-truth', title: '玄霄是否清白', status: 'pending_author' },
 ]
 
-/** 结局配置：尚未确认，发布版本为空 */
-export const endings: EndingSummary[] = []
+/** 结局配置：由剧情章节数据给出（不含未公开设定） */
+export const endings: EndingSummary[] = storyChapters.flatMap((chapter) =>
+  chapter.endings.map((e) => ({
+    id: e.code,
+    title: e.title,
+    kind: e.kind,
+    description: e.description,
+    status: 'published' as const,
+    illustrationAssetId: e.illustrationAssetId,
+  })),
+)
 
 /** 人物关系配置：数值与触发事件待作者确认；前端只读 */
 export const relationshipConfig: RelationshipState[] = []

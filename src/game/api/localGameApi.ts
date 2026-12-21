@@ -1,6 +1,22 @@
-import { characters } from '../../data/characters'
+import { characters, findCharacter } from '../../data/characters'
 import { clues, endings, gameChapters, pendingPlaceholders, relationshipConfig, scenes } from '../content/catalog'
-import type { GameApi, GuestSession, PlayerProfile, SaveSlot } from './contract'
+import { findStoryChapter, getStoryNode, storyChapters } from '../content/story'
+import type { StoryChapterData, StoryNode } from '../content/story/types'
+import { applyEffects, evaluateConditions } from '../engine/engine'
+import type { EngineState } from '../engine/engine'
+import { listAssets as listBundledAssets } from '../assets/registry'
+import { isPlayableAsset } from '../assets/types'
+import type {
+  AdvanceInput,
+  AdvanceResult,
+  ChapterNodes,
+  EndingSummary,
+  GameApi,
+  GuestSession,
+  NodeView,
+  PlayerProfile,
+  SaveSlot,
+} from './contract'
 import type { KeyValueStore } from './storage'
 
 /** 游戏数据根键：与既有站点的 qf-rk:* 完全隔离（风险 R10） */
@@ -44,6 +60,15 @@ const isSave = (v: unknown): v is SaveSlot => {
 const unsupported = (what: string): never => {
   throw new Error(`${what}需要真实后端（HTTP 模式）`)
 }
+
+const ACTION_KIND: Record<AdvanceInput['action']['type'], 'choice' | 'next' | 'interact'> = {
+  choice: 'choice',
+  continue: 'next',
+  interact: 'interact',
+}
+
+const ENDINGS_KEY = 'endings'
+const COMPLETED_KEY = 'completed-chapters'
 
 /**
  * 本地 Mock 服务层：实现 GameApi 契约，数据存放在传入的键值存储中。
@@ -133,6 +158,53 @@ export function createLocalGameApi(
     if (!SAVE_SLOTS.includes(slot)) throw new Error('存档槽位无效')
   }
 
+  const readList = (name: string): string[] => {
+    const raw = store.getItem(key(name))
+    if (!raw) return []
+    try {
+      const v: unknown = JSON.parse(raw)
+      return isStringArray(v) ? v : []
+    } catch {
+      return []
+    }
+  }
+
+  const writeList = (name: string, list: string[]) => {
+    store.setItem(key(name), JSON.stringify(list))
+  }
+
+  /** 本地引擎状态：与服务端 loadEngineState 语义一致（关系数值待作者确认，本地恒为空） */
+  const loadState = (profile: PlayerProfile): EngineState => ({
+    variables: { ...profile.variables },
+    clues: new Set(profile.collectedClueIds),
+    relationships: new Map(),
+    completedChapters: new Set(readList(COMPLETED_KEY)),
+    endings: new Set(readList(ENDINGS_KEY)),
+    relationshipBounds: new Map(),
+  })
+
+  const toNodeView = (chapter: StoryChapterData, node: StoryNode, state: EngineState): NodeView => ({
+    id: node.code,
+    type: node.type,
+    speaker: node.speaker ?? null,
+    speakerName: node.speaker ? findCharacter(node.speaker)?.name ?? null : null,
+    entry: !!node.entry,
+    sceneId: node.sceneId ?? null,
+    text: node.text,
+    origin: node.origin,
+    ...(node.visual ? { visual: node.visual } : {}),
+    choices: node.choices.map((c) => {
+      const target = getStoryNode(chapter, c.target)
+      return {
+        id: c.code,
+        kind: c.kind,
+        label: c.label,
+        target: c.target,
+        available: evaluateConditions([...(c.conditions ?? []), ...(target?.conditions ?? [])], state),
+      }
+    }),
+  })
+
   return {
     mode: 'local',
 
@@ -171,7 +243,13 @@ export function createLocalGameApi(
     },
 
     async listChapters() {
-      return gameChapters.filter((c) => c.status === 'published')
+      const state = loadState(readProfile())
+      return gameChapters
+        .filter((c) => c.status === 'published')
+        .map((c) => {
+          const story = findStoryChapter(c.id)
+          return story ? { ...c, unlocked: evaluateConditions(story.unlock ?? [], state) } : c
+        })
     },
 
     async listScenes() {
@@ -267,16 +345,100 @@ export function createLocalGameApi(
       return readProfile().collectedClueIds
     },
 
-    async advance() {
-      return unsupported('剧情推进')
+    async advance(input: AdvanceInput): Promise<AdvanceResult> {
+      const chapter = findStoryChapter(input.chapterId)
+      if (!chapter) throw new Error('章节不存在或暂无可玩内容')
+      if (chapter.version !== input.chapterVersion) throw new Error('章节内容已更新，请刷新后继续')
+
+      const node = getStoryNode(chapter, input.nodeId)
+      if (!node) throw new Error('节点不属于该章节版本')
+
+      const profile = readProfile()
+      const state = loadState(profile)
+      const isCurrent = profile.currentChapterId === chapter.code && profile.currentNodeId === node.code
+      if (!isCurrent) {
+        if (!node.entry) throw new Error('无法从当前位置到达该节点')
+        const inProgress =
+          profile.currentChapterId === chapter.code &&
+          !!profile.currentNodeId &&
+          !state.completedChapters.has(chapter.code)
+        if (inProgress) throw new Error('章节进行中，不能从入口重新开始')
+      }
+
+      const kind = ACTION_KIND[input.action.type]
+      const choice = node.choices.find(
+        (c) => c.kind === kind && (!input.action.targetId || c.code === input.action.targetId),
+      )
+      if (!choice) throw new Error('动作不属于该节点')
+
+      const target = getStoryNode(chapter, choice.target)
+      if (!target) throw new Error('内容配置错误：选项指向了不存在的节点')
+
+      if (!evaluateConditions([...(choice.conditions ?? []), ...(target.conditions ?? [])], state)) {
+        throw new Error('当前条件不满足，无法执行该动作')
+      }
+
+      // 先应用出口效果，再应用目标节点效果（与服务端顺序一致）
+      const events = applyEffects([...(choice.effects ?? []), ...(target.effects ?? [])], state, {
+        chapterCode: chapter.code,
+      })
+      const chapterCompleted = events.some((e) => e.type === 'chapter_completed')
+      const endingEvent = events.find((e) => e.type === 'ending_unlocked')
+      const ending: EndingSummary | null = endingEvent
+        ? endings.find((e) => e.id === endingEvent.endingId && e.status === 'published') ?? null
+        : null
+
+      const nextProfile: PlayerProfile = {
+        ...profile,
+        currentChapterId: chapter.code,
+        currentNodeId: target.code,
+        variables: { ...state.variables },
+        collectedClueIds: [...state.clues],
+        stats: {
+          cluesCollected: state.clues.size,
+          endingsUnlocked: state.endings.size,
+          chaptersCompleted: state.completedChapters.size,
+        },
+        updatedAt: now(),
+      }
+      writeProfile(nextProfile)
+      writeList(ENDINGS_KEY, [...state.endings])
+      writeList(COMPLETED_KEY, [...state.completedChapters])
+
+      return {
+        eventId: makeId(),
+        idempotent: false,
+        node: toNodeView(chapter, target, state),
+        state: {
+          chapterId: chapter.code,
+          chapterVersion: chapter.version,
+          nodeId: target.code,
+          variables: { ...state.variables },
+          stats: nextProfile.stats,
+        },
+        events,
+        chapterCompleted,
+        ending,
+      }
     },
 
-    async listNodes() {
-      return unsupported('章节节点读取')
+    async listNodes(chapterId: string): Promise<ChapterNodes> {
+      const chapter = findStoryChapter(chapterId)
+      if (!chapter) throw new Error('章节不存在或暂无可玩内容')
+      const state = loadState(readProfile())
+      return {
+        chapterId: chapter.code,
+        version: chapter.version,
+        nodes: chapter.nodes.map((n) => toNodeView(chapter, n, state)),
+      }
+    },
+
+    async listAssets() {
+      return listBundledAssets().filter(isPlayableAsset)
     },
 
     async getContentVersion() {
-      return unsupported('内容版本读取')
+      return `local-${storyChapters.map((c) => `${c.code}@${c.version}:${c.nodes.length}`).join(',')}`
     },
 
     async previewMigration() {

@@ -14,6 +14,7 @@ import Story from './pages/Story'
 const GameLayout = lazy(() => import('./game/GameLayout'))
 const GameHall = lazy(() => import('./game/pages/GameHall'))
 const GameStory = lazy(() => import('./game/pages/GameStory'))
+const GameStoryPlayer = lazy(() => import('./game/pages/GameStoryPlayer'))
 const GameWorld = lazy(() => import('./game/pages/GameWorld'))
 const GameCharacters = lazy(() => import('./game/pages/GameCharacters'))
 const GameClues = lazy(() => import('./game/pages/GameClues'))
@@ -44,6 +45,7 @@ export default function App() {
           >
             <Route index element={<GameHall />} />
             <Route path="story" element={<GameStory />} />
+            <Route path="story/:chapterId/play" element={<GameStoryPlayer />} />
             <Route path="world" element={<GameWorld />} />
             <Route path="characters" element={<GameCharacters />} />
             <Route path="clues" element={<GameClues />} />

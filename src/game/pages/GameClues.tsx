@@ -80,7 +80,7 @@ export default function GameClues() {
       <p className="g-note">
         {mode === 'http'
           ? '全部线索改写自已发布正文。线索只能由剧情事件发放，是否收录由服务端判定。'
-          : '全部线索改写自已发布正文。原型阶段由本地模拟剧情事件发放；正式版由服务端在剧情事件中发放。'}
+          : '全部线索改写自已发布正文，由剧情事件发放：本地模式记录在本机存档，HTTP 模式由服务端在剧情事件事务中发放。'}
       </p>
 
       <div className="g-filter" role="group" aria-label="筛选">

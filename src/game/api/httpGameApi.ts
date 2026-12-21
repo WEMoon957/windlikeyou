@@ -1,3 +1,4 @@
+import type { GameAsset } from '../assets/types'
 import type {
   AdvanceInput,
   AdvanceResult,
@@ -177,6 +178,8 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
       request<AdvanceResult>('POST', '/api/game/me/advance', { key: newKey(), body: input }),
 
     listNodes: (chapterId) => request<ChapterNodes>('GET', `/api/game/chapters/${encodeURIComponent(chapterId)}/nodes`),
+
+    listAssets: () => request<GameAsset[]>('GET', '/api/game/assets'),
 
     async getContentVersion() {
       const { version } = await request<{ version: string }>('GET', '/api/game/content/version')

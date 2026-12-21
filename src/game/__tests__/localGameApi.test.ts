@@ -39,7 +39,7 @@ describe('本地 Mock 服务层', () => {
     const clues = await api.listClues()
     expect(clues.length).toBeGreaterThan(0)
     expect(clues.every((c) => c.status === 'published')).toBe(true)
-    expect((await api.listEndings()).length).toBe(0)
+    expect((await api.listEndings()).every((e) => e.status === 'published')).toBe(true)
     expect((await api.listPendingPlaceholders()).every((p) => p.status === 'pending_author')).toBe(true)
     expect((await api.listCharacters()).length).toBe(8)
   })

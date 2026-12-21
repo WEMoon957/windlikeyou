@@ -20,11 +20,11 @@ export default function GameLayout() {
         <header className="g-head">
           <p className="g-kicker">枫国纪事 · 互动游戏</p>
           <h1 className="g-title">互动游戏平台</h1>
-          <p className="g-phase">Phase 1 原型 · 无后端</p>
+          <p className="g-phase">视觉小说样板 · 本地模式</p>
         </header>
 
         <p className="g-notice">
-          原型阶段已知缺口：无服务端校验 · 无用户隔离 · 无跨设备（清除浏览器数据即丢失）
+          当前为本地模式：剧情进度保存在本机浏览器（清除浏览器数据即丢失）；云端存档与账号需要后端模式。
         </p>
 
         <nav className="g-tabs" aria-label="游戏平台导航">
