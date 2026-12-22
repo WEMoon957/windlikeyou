@@ -4,6 +4,7 @@ import Layout from './components/Layout'
 import ScrollToTop from './components/ScrollToTop'
 import CharacterDetail from './pages/CharacterDetail'
 import Characters from './pages/Characters'
+import Events from './pages/Events'
 import Hall from './pages/Hall'
 import Home from './pages/Home'
 import Lore from './pages/Lore'
@@ -34,6 +35,7 @@ export default function App() {
           <Route path="/characters" element={<Characters />} />
           <Route path="/characters/:id" element={<CharacterDetail />} />
           <Route path="/lore" element={<Lore />} />
+          <Route path="/events" element={<Events />} />
           <Route path="/ruyi" element={<Ruyi />} />
           <Route
             path="/game"

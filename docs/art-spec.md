@@ -116,6 +116,10 @@ public/game-assets/
 （`world-fengguo-map`、`ui-maple-corner`），当前产物为 **67 个 SVG + 13 张既有图片**。
 新增资产前请先核对 `find dist -type f | wc -l`。
 
+**余量提醒**：站点配图（`public/images/`）与剧情资产分开计数，但都进同一个静态产物。
+接入节气活动页后产物为 **97 / 99 个文件**（新增 `public/images/events/dongzhi-hero.svg`），只剩 2 个名额。
+再新增任何静态文件前必须重新核对；活动页配图按「一节日一图」控制，不要为同一节日堆多张。
+
 ## 10. 既有 AI 图登记
 
 `public/images/characters/*.webp`（8 张）与 `public/images/scenes/*.webp`（5 张）登记为 `photo-*`，状态 `published`，

@@ -1,0 +1,176 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" shape-rendering="geometricPrecision">
+  <title>冬至 · 枫国王城</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0e1322"/>
+      <stop offset="0.38" stop-color="#1a2236"/>
+      <stop offset="0.68" stop-color="#2f3a4d"/>
+      <stop offset="1" stop-color="#4b5362"/>
+    </linearGradient>
+    <radialGradient id="moonGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f3ead8" stop-opacity="0.5"/>
+      <stop offset="0.4" stop-color="#eef2ee" stop-opacity="0.14"/>
+      <stop offset="1" stop-color="#eef2ee" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#e7ecf2" stop-opacity="0"/>
+      <stop offset="0.55" stop-color="#e7ecf2" stop-opacity="0.22"/>
+      <stop offset="1" stop-color="#e7ecf2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="roofFar" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3d4860"/>
+      <stop offset="1" stop-color="#28304a"/>
+    </linearGradient>
+    <linearGradient id="roofMid" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2d3548"/>
+      <stop offset="1" stop-color="#1a1f2c"/>
+    </linearGradient>
+    <linearGradient id="roofNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2230"/>
+      <stop offset="1" stop-color="#10131b"/>
+    </linearGradient>
+    <radialGradient id="lampGlow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#f3c67e" stop-opacity="0.62"/>
+      <stop offset="0.5" stop-color="#e0a45c" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#e0a45c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#333b4b"/>
+      <stop offset="1" stop-color="#151822"/>
+    </linearGradient>
+    <linearGradient id="snow" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#eef3f6"/>
+      <stop offset="1" stop-color="#b9c3cd"/>
+    </linearGradient>
+
+    <!-- 中式歇山顶：屋面路径不写 fill，由 <use> 传入渐变；雪线单独描边 -->
+    <g id="roof">
+      <path d="M0 88 C60 86 120 62 200 34 L440 34 C520 62 580 86 640 88 L640 104 C540 100 470 96 320 96 C170 96 100 100 0 104 Z"/>
+      <path d="M196 30 L444 30 L444 37 L196 37 Z"/>
+      <path d="M0 88 C60 86 120 62 200 34 L440 34 C520 62 580 86 640 88" fill="none" stroke="#eef3f6" stroke-width="5" stroke-linecap="round" opacity="0.9"/>
+      <path d="M640 88 C580 86 520 62 440 34 L200 34 C120 62 60 86 0 88" fill="none" stroke="#b9c3cd" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+    </g>
+
+    <!-- 宫灯：原点为灯身中心 -->
+    <g id="lantern">
+      <circle cx="0" cy="0" r="52" fill="url(#lampGlow)"/>
+      <path d="M0 -44 L0 -28" stroke="#b08d57" stroke-width="3"/>
+      <rect x="-11" y="-28" width="22" height="6" rx="2" fill="#b08d57"/>
+      <ellipse cx="0" cy="-4" rx="16" ry="19" fill="#b93226"/>
+      <ellipse cx="0" cy="-4" rx="16" ry="19" fill="none" stroke="#7d1d16" stroke-width="2"/>
+      <path d="M-15 -4 L15 -4 M0 -23 L0 15" stroke="#e8c98f" stroke-width="1.6" opacity="0.5"/>
+      <rect x="-11" y="15" width="22" height="6" rx="2" fill="#b08d57"/>
+      <path d="M0 21 L0 33" stroke="#b93226" stroke-width="3" stroke-linecap="round"/>
+    </g>
+  </defs>
+
+  <!-- 夜空 -->
+  <rect width="1920" height="1080" fill="url(#sky)"/>
+
+  <!-- 月与月晕 -->
+  <circle cx="1520" cy="250" r="230" fill="url(#moonGlow)"/>
+  <circle cx="1520" cy="250" r="66" fill="#f5ecdb" opacity="0.94"/>
+
+  <!-- 远山两重 -->
+  <path d="M0 636 L210 548 L360 612 L520 516 L700 602 L880 544 L1060 616 L1240 552 L1430 620 L1620 562 L1820 624 L1920 596 L1920 780 L0 780 Z" fill="#1d2535" opacity="0.82"/>
+  <path d="M0 690 L240 620 L430 674 L640 594 L860 668 L1080 606 L1300 676 L1520 614 L1740 674 L1920 638 L1920 800 L0 800 Z" fill="#161d2b" opacity="0.92"/>
+
+  <!-- 远景楼阁 -->
+  <g fill="url(#roofFar)" opacity="0.9">
+    <g transform="translate(210 452) scale(0.66)"><use href="#roof"/></g>
+    <g transform="translate(1180 430) scale(0.74)"><use href="#roof"/></g>
+    <g transform="translate(760 470) scale(0.52)"><use href="#roof"/></g>
+  </g>
+  <g fill="#f0c070" opacity="0.45">
+    <rect x="400" y="530" width="22" height="30" rx="3"/>
+    <rect x="1330" y="520" width="22" height="30" rx="3"/>
+    <rect x="960" y="522" width="18" height="24" rx="3"/>
+  </g>
+
+  <!-- 云雾 -->
+  <rect x="0" y="520" width="1920" height="220" fill="url(#mist)"/>
+
+  <!-- 中景主殿 -->
+  <g fill="url(#roofMid)">
+    <g transform="translate(600 462) scale(1.12)"><use href="#roof"/></g>
+  </g>
+  <rect x="676" y="578" width="568" height="92" fill="#1c2230"/>
+  <g fill="#f0c070" opacity="0.78">
+    <rect x="712" y="600" width="32" height="46" rx="3"/>
+    <rect x="806" y="600" width="32" height="46" rx="3"/>
+    <rect x="900" y="600" width="32" height="46" rx="3"/>
+    <rect x="1076" y="600" width="32" height="46" rx="3"/>
+    <rect x="1170" y="600" width="32" height="46" rx="3"/>
+  </g>
+
+  <!-- 两侧配殿 -->
+  <g fill="url(#roofMid)" opacity="0.96">
+    <g transform="translate(40 546) scale(0.8)"><use href="#roof"/></g>
+    <g transform="translate(1384 546) scale(0.78)"><use href="#roof"/></g>
+  </g>
+  <rect x="126" y="628" width="372" height="48" fill="#181e2b"/>
+  <rect x="1380" y="628" width="372" height="48" fill="#181e2b"/>
+
+  <!-- 宫墙与长街 -->
+  <rect x="0" y="676" width="1920" height="20" fill="#131722"/>
+  <rect x="0" y="696" width="1920" height="150" fill="url(#ground)"/>
+  <path d="M0 742 L1920 726 L1920 758 L0 774 Z" fill="#2a3140" opacity="0.55"/>
+  <path d="M0 830 L1920 806 L1920 852 L0 876 Z" fill="#333b4b" opacity="0.5"/>
+
+  <!-- 沿檐挂的宫灯 -->
+  <g>
+    <use href="#lantern" transform="translate(120 604) scale(0.95)"/>
+    <use href="#lantern" transform="translate(268 590) scale(0.85)"/>
+    <use href="#lantern" transform="translate(700 592) scale(1.08)"/>
+    <use href="#lantern" transform="translate(900 592) scale(1.08)"/>
+    <use href="#lantern" transform="translate(1100 592) scale(1.08)"/>
+    <use href="#lantern" transform="translate(1652 590) scale(0.85)"/>
+    <use href="#lantern" transform="translate(1800 604) scale(0.95)"/>
+  </g>
+
+  <!-- 前景宫墙（下三分之一，做为画面底座） -->
+  <path d="M0 900 L1920 862 L1920 1080 L0 1080 Z" fill="#0f121a"/>
+  <path d="M0 900 L1920 862" fill="none" stroke="url(#snow)" stroke-width="12" stroke-linecap="round" opacity="0.9"/>
+  <g fill="#0b0d13" opacity="0.9">
+    <rect x="140" y="934" width="58" height="146"/>
+    <rect x="620" y="920" width="58" height="160"/>
+    <rect x="1100" y="906" width="58" height="174"/>
+    <rect x="1580" y="892" width="58" height="188"/>
+  </g>
+
+  <!-- 前景红枫枝 -->
+  <g>
+    <path d="M96 1080 C126 960 142 878 166 806" fill="none" stroke="#3a2a20" stroke-width="12" stroke-linecap="round"/>
+    <path d="M142 878 C222 852 292 840 366 844" fill="none" stroke="#3a2a20" stroke-width="9" stroke-linecap="round"/>
+    <path d="M158 814 C232 766 296 746 368 752" fill="none" stroke="#3a2a20" stroke-width="7" stroke-linecap="round"/>
+    <g fill="#b93226">
+      <path d="M378 838 l27 -9 l10 25 l-25 13 Z"/>
+      <path d="M276 848 l25 -10 l12 23 l-25 13 Z"/>
+      <path d="M372 746 l27 -9 l10 25 l-25 13 Z"/>
+      <path d="M272 756 l25 -10 l12 23 l-25 13 Z"/>
+      <path d="M200 868 l23 -8 l9 22 l-22 11 Z"/>
+    </g>
+    <g fill="#8f2419">
+      <path d="M328 852 l21 -8 l8 20 l-20 10 Z"/>
+      <path d="M228 762 l21 -8 l8 20 l-20 10 Z"/>
+    </g>
+  </g>
+
+  <!-- 飘雪 -->
+  <g fill="#f3f7f8">
+    <circle cx="220" cy="180" r="4" opacity="0.7"/>
+    <circle cx="420" cy="320" r="3" opacity="0.55"/>
+    <circle cx="640" cy="150" r="5" opacity="0.6"/>
+    <circle cx="860" cy="250" r="3" opacity="0.45"/>
+    <circle cx="1080" cy="120" r="4" opacity="0.55"/>
+    <circle cx="1290" cy="330" r="3" opacity="0.4"/>
+    <circle cx="1790" cy="230" r="3" opacity="0.45"/>
+    <circle cx="1120" cy="430" r="4" opacity="0.45"/>
+    <circle cx="520" cy="470" r="3" opacity="0.4"/>
+    <circle cx="1440" cy="140" r="5" opacity="0.5"/>
+    <circle cx="760" cy="390" r="3" opacity="0.35"/>
+    <circle cx="320" cy="520" r="4" opacity="0.35"/>
+    <circle cx="960" cy="300" r="2.5" opacity="0.5"/>
+    <circle cx="1720" cy="470" r="4" opacity="0.35"/>
+  </g>
+</svg>

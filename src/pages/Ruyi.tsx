@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { asset } from '../lib/asset'
 import { safeGetItem, safeSetItem } from '../lib/storage'
 
@@ -63,6 +64,7 @@ function letterText(l: Letter) {
 }
 
 export default function Ruyi() {
+  const [params] = useSearchParams()
   const [to, setTo] = useState(RECIPIENTS[0])
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -70,6 +72,21 @@ export default function Ruyi() {
   const [sealed, setSealed] = useState(false)
   const [letters, setLetters] = useState<Letter[]>(loadLetters)
   const [notice, setNotice] = useState('')
+
+  // 支持从活动页带参进入：?to=&title=&body=
+  // 只在对应字段还是空的时候预填，不覆盖玩家已经写下的内容
+  useEffect(() => {
+    const qTo = params.get('to')
+    const qTitle = params.get('title')
+    const qBody = params.get('body')
+    if (!qTo && !qTitle && !qBody) return
+    if (qTo && RECIPIENTS.includes(qTo)) setTo(qTo)
+    if (qTitle) setTitle((prev) => (prev ? prev : qTitle))
+    if (qBody) {
+      setBody((prev) => (prev ? prev : qBody))
+      setSealed(true)
+    }
+  }, [params])
 
   useEffect(() => {
     // 存储不可用（隐私模式/配额满）时静默降级，不能让异常冒泡导致白屏
