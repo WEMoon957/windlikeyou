@@ -1,0 +1,116 @@
+# 秋枫若葵 · 枫国纪事
+
+东方奇幻题材的原创小说站点 + 互动叙事游戏平台。
+
+- **站点部分**（`src/pages`）：封面、故事正文、人物志、枫国秘闻、如意坊留言。
+- **游戏部分**（`src/game`）：数据驱动的视觉小说引擎，第一个可玩章节《无声之城》。
+- **服务端**（`server`）：会话、玩家数据、剧情引擎、作者内容管理与资产系统的真实后端。
+
+> 当前线上站点仍以 **local 模式**运行（纯前端、数据存 localStorage）；
+> 真实后端已实现并通过测试，切换开关见 [「两种运行模式」](#两种运行模式)。
+
+---
+
+## 快速开始
+
+```bash
+npm install
+npm run dev        # 前端开发服务器
+npm test           # 全量测试（前端 + 服务端）
+npm run build      # 类型检查 + 生产构建
+```
+
+服务端（需要 PostgreSQL 14+；测试用 PGlite，无需外部数据库）：
+
+```bash
+npm run server:migrate   # 建表（可重复执行）
+npm run server:seed      # 导入已发布内容
+npm run server:dev       # 启动 API
+```
+
+## 目录结构
+
+```text
+src/
+  pages/            站点页面：封面 / 故事 / 人物志 / 秘闻 / 如意坊
+  data/             静态内容：章节正文、人物设定、秘闻条目
+  game/
+    engine/         条件求值与效果应用（剧情引擎核心）
+    content/        剧情数据（story/）与内容目录（catalog.ts）
+    api/            GameApi 契约 + local / http 两套实现
+    assets/         资产注册表与 manifest
+    pages/          游戏内页面：大厅、剧情、图鉴、进度
+    components/vn/  视觉小说舞台组件
+  styles/           全站与游戏样式
+server/
+  src/modules/      auth / players / advance / content / author / assets / migration
+  src/middleware/   session / security / cors / rateLimit / idempotency
+  src/database/     迁移器、种子、仓储层
+  migrations/       SQL 迁移文件
+  tests/            服务端集成测试（真实 Express + PGlite）
+public/
+  images/           站点用图（AI 立绘 webp）
+  game-assets/      剧情矢量资产（SVG）：背景 / 立绘 / 插画 / 道具 / 线索 / 封面 / 结局
+deploy/             FunctionWeb 构建与运维脚本
+docs/               API 契约、美术规范、数据库选型
+```
+
+## 两种运行模式
+
+游戏层通过 `GameApi` 契约隔离后端实现，由构建变量切换：
+
+| 变量 | 取值 | 说明 |
+| --- | --- | --- |
+| `VITE_GAME_API_MODE` | `local`（默认）/ `http` | `local` 为纯前端 Mock；`http` 走真实后端 |
+| `VITE_GAME_API_BASE` | 留空 / 完整地址 | 留空为同源部署；跨源（独立 API 方案）时填 API 域名 |
+
+`local` 模式把玩家数据放在 `localStorage`，键名前缀 `qf-game:`，与站点既有数据完全隔离；
+`http` 模式把身份交给服务端：会话由 HttpOnly Cookie 承载，写接口一律带 `Idempotency-Key`。
+
+## 内容与资产
+
+剧情节点只引用 `assetId`，不出现任何文件路径。资产元数据的唯一来源是
+`src/game/assets/manifest.json`（由 `scripts/art/generate-assets.mjs` 生成）。
+
+美术风格、命名规则与角色视觉档案见 [docs/art-spec.md](docs/art-spec.md)。
+
+当前资产：背景 11 张、人物立绘 6 人 × 6 变体、关键插画 7 张、道具 4 件、线索 3 张、
+章节封面 1 张、结局插画 3 张、UI 素材 2 张。
+
+## 数据一致性约定
+
+- 玩家数据访问统一经 `forUser(tx, userId)`：会话用户固定占用 `$1` 并由服务端注入，
+  SQL 未以 `$1` 约束用户时直接抛错；请求体出现身份字段一律 `VALIDATION_FAILED`。
+- 内容状态 `draft → pending_author → approved → published`；读取接口只返回 `published`。
+- 章节按版本发布：推进与存档都绑定「章节 + 版本」，版本落后返回 `STALE_CONTENT_VERSION`。
+- 写接口幂等：同键同请求体重放返回首次结果，同键不同请求体返回 `IDEMPOTENCY_CONFLICT`。
+
+完整契约见 [docs/api-contract.md](docs/api-contract.md)。
+
+## 部署
+
+部署脚本、迁移步骤、备份预案与上线检查清单见 [deploy/ops-runbook.md](deploy/ops-runbook.md)。
+
+要点：
+
+- 构建脚本 `deploy/build.sh` 只做「装依赖 → 构建前端 → 打包服务端 → 组装产物」，**不碰数据库**。
+- 迁移与内容种子由运维在授权后手动执行，平台禁止部署期迁移。
+- 密钥只经运行时环境变量注入，不写入仓库、构建产物或前端。
+- 生产环境缺少 `DATABASE_URL`、或把 `MAIL_PROVIDER` 设成 `log`，进程会直接启动失败。
+
+## 测试
+
+```bash
+npm test           # 全量
+npm run test:server   # 仅服务端
+```
+
+服务端测试跑在真实的 Express 应用与 PGlite（进程内 PostgreSQL）上：
+约束、外键、唯一索引、事务回滚都按生产语义验证，不使用 mock 数据库。
+
+## 当前状态
+
+- 首个可玩章节《无声之城》已完成：47 个剧情节点、3 个结局。
+- 站点三章正文、人物志与秘闻已上线。
+- 真实后端（会话 / 存档 / 推进 / 作者后台 / 资产）已实现并通过测试，**尚未部署到线上**。
+- 托管 PostgreSQL 与邮件服务**尚未采购**，选型调研见 [docs/db-vendor-comparison.md](docs/db-vendor-comparison.md)。
