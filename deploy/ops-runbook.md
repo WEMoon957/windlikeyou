@@ -71,7 +71,7 @@
 
 1. 在可控的容器/云主机上部署同一份 `server/`（同一 `build.sh` 产物：`node dist/server.cjs`，前置 HTTPS 反向代理），数据库放在同 VPC 内。
 2. 前端构建参数：`VITE_GAME_API_MODE=http`、`VITE_GAME_API_BASE=https://api.<域名>`。
-3. 服务端 `ALLOWED_ORIGINS` 填站点域名；跨站 Cookie 需要 `SameSite=None; Secure`（**当前实现为 `SameSite=Lax`，属方案 B 的前置改造项，尚未实施**）；若浏览器策略仍不可用，前端需改用服务端已支持的 `Authorization: Bearer <令牌>`（服务端已实现并有测试覆盖，前端尚未接入）。
+3. 服务端 `ALLOWED_ORIGINS` 填站点域名；跨站 Cookie 需要 `SameSite=None; Secure`——服务端已支持：设 `SESSION_COOKIE_SAME_SITE=none` 即会签发 `SameSite=None; Secure`（`none` 模式自动带 `Secure`，与 `SESSION_COOKIE_SECURE=never` 互斥，配置即启动失败）。若浏览器策略仍不可用，可再开启 `SESSION_TOKEN_IN_BODY=1`：服务端在会话响应体里下发令牌，前端会存进 `sessionStorage` 并改用 `Authorization: Bearer <令牌>`（已实现并有测试覆盖）。令牌进入响应体后即可被脚本读取，因此该开关默认关闭，只在确有必要时开启。
 4. 独立 API 域名需要单独的证书、限流与日志留存；不得把数据库端口暴露到公网。
 
 ## 9. 上线前检查清单

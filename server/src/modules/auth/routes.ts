@@ -48,6 +48,11 @@ export function createAuthRouter(deps: AppDeps): Router {
   const applySession = (req: Request, res: Response, result: AuthResult) => {
     setSessionCookie(res, deps.config, result.token, result.ttlDays, isSecureRequest(req, deps.config))
     noStore(res)
+    // 独立 API 备用方案：跨站场景浏览器可能拒收 Cookie，此时把令牌一并下发，前端改走 Bearer
+    if (deps.config.SESSION_TOKEN_IN_BODY === '1') {
+      res.json({ ...result.session, token: result.token })
+      return
+    }
     res.json(result.session)
   }
 

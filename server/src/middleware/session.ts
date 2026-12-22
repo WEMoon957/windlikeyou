@@ -37,6 +37,24 @@ export function readSessionToken(req: Request, cookieName: string): string | nul
   return parseCookies(req.header('cookie'))[cookieName] ?? null
 }
 
+const SAME_SITE_HEADER: Record<Config['SESSION_COOKIE_SAME_SITE'], string> = {
+  lax: 'SameSite=Lax',
+  strict: 'SameSite=Strict',
+  none: 'SameSite=None',
+}
+
+/**
+ * 会话 Cookie 的公共属性（签发与清除共用，保证两者属性一致才能真正删掉）：
+ * - SameSite 由 SESSION_COOKIE_SAME_SITE 决定：跨源部署（独立 API 方案）需要 None；
+ * - SameSite=None 必须同时带 Secure，否则浏览器直接丢弃该 Cookie；
+ * - Secure 由 SESSION_COOKIE_SECURE 决定：auto=按请求判定，always/never 强制。
+ */
+export function sessionCookieAttrs(config: Config, secure: boolean): string[] {
+  const attrs = ['Path=/', 'HttpOnly', SAME_SITE_HEADER[config.SESSION_COOKIE_SAME_SITE]]
+  if (secure || config.SESSION_COOKIE_SAME_SITE === 'none') attrs.push('Secure')
+  return attrs
+}
+
 export function setSessionCookie(
   res: Response,
   config: Config,
@@ -46,29 +64,26 @@ export function setSessionCookie(
 ): void {
   const parts = [
     `${config.SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
+    ...sessionCookieAttrs(config, secure),
     `Max-Age=${ttlDays * 86400}`,
   ]
-  if (secure) parts.push('Secure')
   res.setHeader('Set-Cookie', parts.join('; '))
 }
 
 export function clearSessionCookie(res: Response, config: Config, secure: boolean): void {
   const parts = [
     `${config.SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'SameSite=Lax',
+    ...sessionCookieAttrs(config, secure),
     'Max-Age=0',
   ]
-  if (secure) parts.push('Secure')
   res.setHeader('Set-Cookie', parts.join('; '))
 }
 
-export const isSecureRequest = (req: Request, config: Config): boolean =>
-  config.isProduction || req.secure || req.header('x-forwarded-proto') === 'https'
+export const isSecureRequest = (req: Request, config: Config): boolean => {
+  if (config.SESSION_COOKIE_SECURE === 'always') return true
+  if (config.SESSION_COOKIE_SECURE === 'never') return false
+  return config.isProduction || req.secure || req.header('x-forwarded-proto') === 'https'
+}
 
 /** 签发会话：只把令牌哈希写入数据库，明文只在本次响应里交给 Cookie */
 export async function issueSession(

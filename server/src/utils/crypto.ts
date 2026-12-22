@@ -47,17 +47,33 @@ export async function hashPassword(password: string): Promise<string> {
   ].join('$')
 }
 
+/**
+ * 校验密码。
+ *
+ * 参数与摘要长度一律以本文件的常量为准，不采信库里存的字符串：
+ * - N/r/p 若被篡改成超大值，scrypt 会申请巨额内存（一次校验即可拖垮进程）；
+ * - 摘要长度若被当作 keylen，截断的摘要会退化成"更弱但仍然通过"的比较。
+ *
+ * 盐为空或摘要长度不符时直接判定失败（fail-closed）：
+ * 若按摘要实际长度派生密钥，空摘要会得到空密钥，恒定时间比较会判定相等，
+ * 也就是"任意密码都能通过"。
+ */
 export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const parts = stored.split('$')
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false
-  const n = Number(parts[1])
-  const r = Number(parts[2])
-  const p = Number(parts[3])
-  if (!Number.isInteger(n) || !Number.isInteger(r) || !Number.isInteger(p)) return false
+  if (Number(parts[1]) !== SCRYPT_N || Number(parts[2]) !== SCRYPT_R || Number(parts[3]) !== SCRYPT_P) {
+    return false
+  }
   const salt = Buffer.from(parts[4], 'base64url')
   const expected = Buffer.from(parts[5], 'base64url')
-  const derived = await scrypt(password, salt, expected.length, { N: n, r, p, maxmem: SCRYPT_MAXMEM })
-  return derived.length === expected.length && timingSafeEqual(derived, expected)
+  if (salt.length === 0 || expected.length !== SCRYPT_KEYLEN) return false
+  const derived = await scrypt(password, salt, SCRYPT_KEYLEN, {
+    N: SCRYPT_N,
+    r: SCRYPT_R,
+    p: SCRYPT_P,
+    maxmem: SCRYPT_MAXMEM,
+  })
+  return timingSafeEqual(derived, expected)
 }
 
 /** 恒定时间比较（用于令牌、验证码等短字符串） */

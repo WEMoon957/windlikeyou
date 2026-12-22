@@ -14,6 +14,16 @@ const EnvSchema = z.object({
   /** 连接池上限：函数多实例 + 托管数据库连接数限制，刻意保持很小 */
   DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(20).default(5),
   SESSION_COOKIE_NAME: z.string().min(1).default('qf_game_session'),
+  /** 会话 Cookie 的 SameSite：跨源部署（独立 API 方案）需要 none，none 必须同时带 Secure */
+  SESSION_COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  /** 会话 Cookie 的 Secure：auto=按请求判定（生产恒为真），always/never 强制 */
+  SESSION_COOKIE_SECURE: z.enum(['auto', 'always', 'never']).default('auto'),
+  /**
+   * 是否在响应体里下发会话令牌（独立 API 备用方案）：
+   * 跨站场景下浏览器可能拒收会话 Cookie，此时前端改用 Authorization: Bearer。
+   * 令牌一旦进入响应体就可被脚本读取，因此默认关闭，只在确有必要时开启。
+   */
+  SESSION_TOKEN_IN_BODY: z.enum(['0', '1']).default('0'),
   SESSION_TTL_GUEST_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   SESSION_TTL_ACCOUNT_DAYS: z.coerce.number().int().min(1).max(365).default(30),
   /** 额外允许的写请求来源（逗号分隔）；同域部署留空即可 */
@@ -48,6 +58,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (parsed.MAIL_PROVIDER === 'webhook' && (!parsed.MAIL_WEBHOOK_URL || !parsed.MAIL_WEBHOOK_TOKEN)) {
       throw new Error('MAIL_PROVIDER=webhook 需要 MAIL_WEBHOOK_URL 与 MAIL_WEBHOOK_TOKEN')
     }
+  }
+
+  // SameSite=None 的 Cookie 没有 Secure 会被浏览器直接丢弃，等于会话失效
+  if (parsed.SESSION_COOKIE_SAME_SITE === 'none' && parsed.SESSION_COOKIE_SECURE === 'never') {
+    throw new Error('SESSION_COOKIE_SAME_SITE=none 要求 SESSION_COOKIE_SECURE 不为 never')
   }
 
   return {
