@@ -32,8 +32,9 @@ const readStorage = (eventId: string): EventStorage => {
   }
 }
 
-const writeStorage = (eventId: string, data: EventStorage): boolean =>
+const writeStorage = (eventId: string, data: EventStorage): void => {
   safeSetItem(festivalStorageKey(eventId), JSON.stringify(data))
+}
 
 export default function Events() {
   // 页面打开时的当前日期：整个会话内保持稳定，避免渲染中途跨过窗口边界
@@ -50,20 +51,18 @@ export default function Events() {
   )
 
   return (
-    <div className="page">
-      <header className="page-head">
-        <p className="page-kicker">岁时 · 节日</p>
-        <h1 className="page-title">节气</h1>
-        <div className="divider" aria-hidden="true">
-          <span>◆</span>
-        </div>
-        <p className="page-desc">
-          枫国的节气自冬至起数九。此处陈列岁时的活动，由作者按节气更换，节气一到便自行推门。
-        </p>
-      </header>
-
+    <div className="page page-events">
       {active.length === 0 ? (
-        <p className="event-empty">眼下没有正在进行的节日。节气一到，这里会自己亮起来。</p>
+        <div className="event-idle">
+          <p className="page-kicker">岁时 · 节日</p>
+          <h1 className="page-title">节气</h1>
+          <div className="divider" aria-hidden="true">
+            <span>◆</span>
+          </div>
+          <p className="page-desc">
+            眼下没有正在进行的节日。枫国的节气自冬至起数九，此处陈列岁时的活动——节气一到，便自己推门。
+          </p>
+        </div>
       ) : (
         active.map((event) => <EventPanel event={event} now={now} today={today} key={event.id} />)
       )}
@@ -78,7 +77,9 @@ export default function Events() {
               return (
                 <li className="event-item" key={event.id}>
                   <span className="event-item-name">{event.name}</span>
-                  <span className="event-item-window">{formatWindow(event.window.from, event.window.to)}</span>
+                  <span className="event-item-window">
+                    {formatWindow(event.window.from, event.window.to)}
+                  </span>
                   <span className="event-item-status">
                     {upcoming ? `${until} 天后开始` : '已结束'}
                   </span>
@@ -123,31 +124,35 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
     return `/ruyi?${p.toString()}`
   }, [event.letter])
 
+  const letterFirstLine = event.letter
+    ? (event.letter.prefill.body.split('\n').filter(Boolean)[0] ?? '')
+    : ''
+
   return (
     <article className="event-panel">
-      <figure className="event-hero">
-        <img src={asset(event.image)} alt={event.imageAlt} />
-        <figcaption className="event-hero-caption">
-          {event.name} · {event.title}
-        </figcaption>
-      </figure>
+      {/* 海报式头图：图上叠字，标题不再重复 */}
+      <header className="event-poster">
+        <img className="event-poster-img" src={asset(event.image)} alt={event.imageAlt} />
+        <div className="event-poster-veil" aria-hidden="true" />
+        <div className="event-poster-text">
+          <p className="event-poster-kicker">{event.kicker}</p>
+          <h1 className="event-poster-title">
+            <span className="event-poster-name">{event.name}</span>
+            <span className="event-poster-sub">{event.title}</span>
+          </h1>
+          <p className="event-poster-window">
+            <span className="event-badge">正在进行</span>
+            {formatWindow(event.window.from, event.window.to)}
+          </p>
+        </div>
+      </header>
 
-      <div className="event-hero-body">
-        <p className="event-kicker">{event.kicker}</p>
-        <h2 className="event-title">
-          {event.name} · {event.title}
-        </h2>
-        <p className="event-window">
-          <span className="event-badge">正在进行</span>
-          {formatWindow(event.window.from, event.window.to)}
-        </p>
-
+      <div className="event-intro">
         <div className="event-paras">
           {event.paragraphs.map((p, i) => (
             <p key={i}>{p}</p>
           ))}
         </div>
-
         {event.facts.length > 0 && (
           <dl className="event-facts">
             {event.facts.map((f) => (
@@ -162,36 +167,39 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
 
       {event.game && (
         <section className="event-block">
-          <h3 className="event-block-title">{event.game.title}</h3>
+          <div className="event-block-head">
+            <h2 className="event-block-title">{event.game.title}</h2>
+            {day > 0 ? (
+              <p className="event-countdown">
+                数九第 <b>{day}</b> 日 · 第 <b>{period}</b> 九
+              </p>
+            ) : (
+              <p className="event-countdown">尚未入九，冬至之后才开签</p>
+            )}
+          </div>
           <p className="event-block-desc">{event.game.desc}</p>
 
-          {day > 0 ? (
-            <p className="event-countdown">
-              今日是数九第 <b>{day}</b> 日 · {period > 0 ? `第 ${period} 九` : ''}
-            </p>
-          ) : (
-            <p className="event-countdown">尚未入九，冬至之后才开签。</p>
-          )}
-
-          <div className="event-stamps" aria-label="消寒签收集进度">
+          {/* 九宫格消寒图 */}
+          <div className="event-grid" aria-label="消寒签收集进度">
             {event.game.draws.map((d, i) => (
-              <span
-                className={`event-stamp${store.drawn.includes(i) ? ' is-drawn' : ''}`}
+              <div
+                className={`event-cell${store.drawn.includes(i) ? ' is-drawn' : ''}`}
                 key={d.label}
-                title={d.label}
               >
-                {d.label}
-              </span>
+                <span className="event-cell-label">{d.label}</span>
+                <span className="event-cell-verse">{d.verse}</span>
+              </div>
             ))}
           </div>
 
           {todayDraw ? (
-            <div className="event-draw">
-              <p className="event-draw-label">
-                {todayDraw.label} · 今日消寒签
-              </p>
-              <p className="event-draw-verse">{todayDraw.verse}</p>
-              <p className="event-draw-wish">{todayDraw.wish}</p>
+            <div className="event-slip">
+              <span className="event-slip-mark" aria-hidden="true">
+                寒
+              </span>
+              <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
+              <p className="event-slip-verse">{todayDraw.verse}</p>
+              <p className="event-slip-wish">{todayDraw.wish}</p>
             </div>
           ) : null}
 
@@ -204,15 +212,27 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
             >
               {drawnToday ? '今日已抽' : event.game.action}
             </button>
-            <span className="event-progress">已得 {store.drawn.length} / {event.game.draws.length} 支</span>
+            <span className="event-progress">
+              已得 {store.drawn.length} / {event.game.draws.length} 支
+            </span>
           </div>
         </section>
       )}
 
       {event.letter && (
         <section className="event-block">
-          <h3 className="event-block-title">{event.letter.title}</h3>
+          <div className="event-block-head">
+            <h2 className="event-block-title">{event.letter.title}</h2>
+          </div>
           <p className="event-block-desc">{event.letter.desc}</p>
+
+          {/* 信笺预览：与如意坊的信纸同一种质感 */}
+          <div className="event-letter">
+            <p className="event-letter-to">致　{event.letter.prefill.to ?? '无名氏'}</p>
+            <h3 className="event-letter-title">{event.letter.prefill.title}</h3>
+            <p className="event-letter-body">{letterFirstLine}</p>
+          </div>
+
           <div className="event-actions">
             <Link className="btn btn-primary" to={letterHref}>
               {event.letter.action}

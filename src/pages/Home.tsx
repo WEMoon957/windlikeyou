@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import EventPromo from '../components/EventPromo'
 import MapleLeaves from '../components/MapleLeaves'
 import { asset } from '../lib/asset'
 
@@ -27,6 +28,8 @@ export default function Home() {
       <p className="cover-vertical" aria-hidden="true">
         枫国纪事
       </p>
+
+      <EventPromo />
     </div>
   )
 }
