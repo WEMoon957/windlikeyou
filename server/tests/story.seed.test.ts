@@ -195,6 +195,10 @@ describe('真实种子', () => {
       expect(result.ending?.id).toBe(endingId)
       expect(result.state.stats).toMatchObject({ chaptersCompleted: 1, endingsUnlocked: 1 })
 
+      // 已解锁结局清单：只含本次走通的结局，供前端区分已解锁与未解锁
+      const myEndings = await client.request('GET', '/api/game/me/endings')
+      expect(myEndings.body.endingIds).toEqual([endingId])
+
       const clues = await client.request('GET', '/api/game/me/clues')
       const clueIds: string[] = clues.body.clueIds
       expect(new Set(clueIds).size).toBe(clueIds.length)

@@ -1,6 +1,7 @@
 /** HTTP 实现：会话 Cookie、幂等键、错误映射与响应整形 */
 import { describe, expect, it } from 'vitest'
 import { createHttpGameApi, GameApiError } from '../api/httpGameApi'
+import { createTokenStore } from '../api/tokenStore'
 
 interface Call {
   url: string
@@ -124,3 +125,73 @@ describe('HTTP 游戏接口', () => {
     expect(calls[0].body).toEqual({ password: 'passw0rd123' })
   })
 })
+
+describe('HTTP 模式的 Bearer 备用鉴权', () => {
+  it('服务端下发令牌后，后续请求自动带上 Authorization 头', async () => {
+    let issued = false
+    const { api, calls } = makeApi(() =>
+      issued
+        ? ok({ guestId: 'g1', createdAt: '2026-12-21T00:00:00Z', account: null })
+        : ok({ guestId: 'g1', createdAt: '2026-12-21T00:00:00Z', account: null, token: 'tok-abc' }),
+    )
+    await api.getSession()
+    issued = true
+    await api.getProfile()
+    expect(calls[0].headers.authorization).toBeUndefined()
+    expect(calls[1].headers.authorization).toBe('Bearer tok-abc')
+  })
+
+  it('服务端不下发令牌时，不发送 Authorization 头', async () => {
+    const { api, calls } = makeApi(() =>
+      ok({ guestId: 'g1', createdAt: '2026-12-21T00:00:00Z', account: null }),
+    )
+    await api.getSession()
+    await api.getProfile()
+    expect(calls[1].headers.authorization).toBeUndefined()
+  })
+
+  it('退出登录后本地令牌被清除', async () => {
+    let issued = false
+    const { api, calls } = makeApi(() =>
+      issued
+        ? new Response(null, { status: 204 })
+        : ok({ guestId: 'g1', createdAt: '2026-12-21T00:00:00Z', account: null, token: 'tok-abc' }),
+    )
+    await api.getSession()
+    issued = true
+    await api.logout()
+    issued = false
+    await api.getProfile()
+    expect(calls[2].headers.authorization).toBeUndefined()
+  })
+
+  it('令牌只写入注入的保管器，不落到 localStorage', async () => {
+    const memory = new Map<string, string>()
+    const fakeStorage = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => void memory.set(k, v),
+      removeItem: (k: string) => void memory.delete(k),
+      clear: () => memory.clear(),
+      key: () => null,
+      length: 0,
+    } as unknown as Storage
+    const calls: Call[] = []
+    const withStore = createHttpGameApi({
+      baseUrl: 'https://api.example.com',
+      fetchImpl: (async (input: RequestInfo | URL, init: RequestInit = {}) => {
+        calls.push({
+          url: String(input),
+          method: init.method ?? 'GET',
+          headers: (init.headers ?? {}) as Record<string, string>,
+          body: undefined,
+        })
+        return ok({ guestId: 'g1', createdAt: '2026-12-21T00:00:00Z', account: null, token: 'tok-xyz' })
+      }) as typeof fetch,
+      tokenStore: createTokenStore(fakeStorage),
+    })
+    await withStore.getSession()
+    expect([...memory.values()]).toContain('tok-xyz')
+    expect(withStore.mode).toBe('http')
+  })
+})
+

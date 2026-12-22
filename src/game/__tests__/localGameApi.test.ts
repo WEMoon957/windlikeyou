@@ -104,4 +104,24 @@ describe('本地 Mock 服务层', () => {
     expect(store.getItem('qf-rk:letters')).toBe('[]')
     expect(store.getItem('qf-rk:reader-pref')).toBe('{"size":1,"night":false}')
   })
+
+  it('覆盖已有槽位必须显式 overwrite（与 HTTP 模式一致）', async () => {
+    const { api } = setup()
+    await api.createSave(1, '第一份')
+    await expect(api.createSave(1, '第二份')).rejects.toThrow(/overwrite/)
+    const overwritten = await api.createSave(1, '第二份', true)
+    expect(overwritten.name).toBe('第二份')
+    expect(await api.listSaves()).toHaveLength(1)
+  })
+
+  it('本地存储写入失败时明确报错，不静默假装保存成功', async () => {
+    const failing = {
+      getItem: () => null,
+      setItem: () => false,
+      removeItem: () => {},
+      keys: () => [],
+    }
+    const api = createLocalGameApi(failing)
+    await expect(api.collectClue('clue-guqin')).rejects.toThrow(/本地存储/)
+  })
 })

@@ -41,6 +41,17 @@ export function resolveAssetAlt(assetId: string | undefined | null, fallback = '
   return found ? found.name : fallback
 }
 
+/**
+ * 按场景 id 找一张可播放的背景图。
+ * 场景条目里有些还没有站点配图（image 为空），此时回落到剧情矢量背景，
+ * 避免渲染出 src="" 的破图。
+ */
+export function resolveSceneBackground(sceneId: string | undefined | null): string | null {
+  if (!sceneId) return null
+  const found = listAssets('background').find((a) => a.sceneId === sceneId && isPlayableAsset(a))
+  return found ? asset(found.filePath) : null
+}
+
 export function listAssets(type?: GameAssetType): GameAsset[] {
   return all().filter((a) => !type || a.assetType === type)
 }

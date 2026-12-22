@@ -70,6 +70,11 @@ const ACTION_KIND: Record<AdvanceInput['action']['type'], 'choice' | 'next' | 'i
 const ENDINGS_KEY = 'endings'
 const COMPLETED_KEY = 'completed-chapters'
 
+/** 已发布线索的 id 集合：用于校验剧情发放的线索确实存在（与服务端校验一致） */
+const PUBLISHED_CLUE_IDS: ReadonlySet<string> = new Set(
+  clues.filter((c) => c.status === 'published').map((c) => c.id),
+)
+
 /**
  * 本地 Mock 服务层：实现 GameApi 契约，数据存放在传入的键值存储中。
  * 模拟"游客会话 + 按 guestId 隔离"，仅用于验证玩法与信息架构；
@@ -134,8 +139,15 @@ export function createLocalGameApi(
     }
   }
 
+  /** 写入失败（配额满/存储被禁用）必须让调用方知道：否则会"提示已保存但实际没存" */
+  const write = (name: string, value: string): void => {
+    if (!store.setItem(key(name), value)) {
+      throw new Error('本地存储写入失败（可能已满或被浏览器禁用），进度没有保存')
+    }
+  }
+
   const writeProfile = (profile: PlayerProfile) => {
-    store.setItem(key('profile'), JSON.stringify(profile))
+    write('profile', JSON.stringify(profile))
   }
 
   const readSaves = (): SaveSlot[] => {
@@ -151,7 +163,7 @@ export function createLocalGameApi(
   }
 
   const writeSaves = (saves: SaveSlot[]) => {
-    store.setItem(key('saves'), JSON.stringify(saves))
+    write('saves', JSON.stringify(saves))
   }
 
   const assertSlot = (slot: number) => {
@@ -170,7 +182,7 @@ export function createLocalGameApi(
   }
 
   const writeList = (name: string, list: string[]) => {
-    store.setItem(key(name), JSON.stringify(list))
+    write(name, JSON.stringify(list))
   }
 
   /** 本地引擎状态：与服务端 loadEngineState 语义一致（关系数值待作者确认，本地恒为空） */
@@ -280,11 +292,15 @@ export function createLocalGameApi(
       return readSaves()
     },
 
-    async createSave(slot, name) {
+    async createSave(slot, name, overwrite) {
       assertSlot(slot)
       const profile = readProfile()
       const saves = readSaves()
       const existing = saves.find((s) => s.slot === slot)
+      // 与 HTTP 模式保持一致：覆盖已有槽位必须显式 overwrite（契约要求）
+      if (existing && overwrite !== true) {
+        throw new Error(`槽位 ${slot} 已有存档，覆盖需要显式指定 overwrite`)
+      }
       const at = now()
       const save: SaveSlot = {
         slot,
@@ -345,6 +361,10 @@ export function createLocalGameApi(
       return readProfile().collectedClueIds
     },
 
+    async listMyEndings() {
+      return readList(ENDINGS_KEY)
+    },
+
     async advance(input: AdvanceInput): Promise<AdvanceResult> {
       const chapter = findStoryChapter(input.chapterId)
       if (!chapter) throw new Error('章节不存在或暂无可玩内容')
@@ -381,6 +401,8 @@ export function createLocalGameApi(
       // 先应用出口效果，再应用目标节点效果（与服务端顺序一致）
       const events = applyEffects([...(choice.effects ?? []), ...(target.effects ?? [])], state, {
         chapterCode: chapter.code,
+        // 传入已发布线索清单：发放不存在的线索要当场报内容错误，而不是静默计入统计
+        knownClueIds: PUBLISHED_CLUE_IDS,
       })
       const chapterCompleted = events.some((e) => e.type === 'chapter_completed')
       const endingEvent = events.find((e) => e.type === 'ending_unlocked')

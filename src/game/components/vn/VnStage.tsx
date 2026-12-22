@@ -100,6 +100,9 @@ export function VnStage({
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
       if (choices.length > 0 || interacts.length > 0 || isEnding) return
+      // 焦点在按钮/链接上时，Enter 与空格属于该控件：不能顺带推进剧情
+      const target = e.target
+      if (target instanceof HTMLElement && target.closest('button,a,input,select,textarea,[role="button"]')) return
       e.preventDefault()
       handleStageClick()
     }

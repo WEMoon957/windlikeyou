@@ -160,6 +160,18 @@ export async function listMyClues(tx: Queryable, userId: string): Promise<string
   return rows.map((r) => r.code)
 }
 
+/** 玩家已解锁的结局 id（只读）：供前端区分已解锁与未解锁的结局 */
+export async function listMyEndings(tx: Queryable, userId: string): Promise<string[]> {
+  const scope = forUser(tx, userId)
+  const { rows } = await scope.query<{ code: string }>(
+    `SELECT e.code FROM player_endings pe
+     JOIN story_endings e ON e.id = pe.ending_id
+     WHERE pe.user_id = $1
+     ORDER BY e.sort_order, e.code`,
+  )
+  return rows.map((r) => r.code)
+}
+
 export async function listRelationships(tx: Queryable, userId: string): Promise<RelationshipState[]> {
   const scope = forUser(tx, userId)
   const { rows } = await scope.query<{ code: string; kind: string; value: number }>(

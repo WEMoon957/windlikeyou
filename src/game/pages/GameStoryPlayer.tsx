@@ -32,10 +32,23 @@ export default function GameStoryPlayer() {
   const [toasts, setToasts] = useState<{ id: string; title: string }[]>([])
   const [chapterTitle, setChapterTitle] = useState('')
   const clueTitles = useRef(new Map<string, string>())
+  /** 章节载入序号：切换章节时旧请求的响应必须丢弃，否则会覆盖新章节的数据 */
+  const loadSeq = useRef(0)
+  /** 线索 toast 的定时器，卸载时统一清理，避免游离的状态更新 */
+  const toastTimers = useRef<number[]>([])
+
+  useEffect(() => {
+    const timers = toastTimers.current
+    return () => {
+      for (const id of timers) window.clearTimeout(id)
+      timers.length = 0
+    }
+  }, [])
 
   const load = useCallback(
     async (mode: 'resume' | 'restart') => {
       if (!chapterId) return
+      const seq = ++loadSeq.current
       setError(null)
       try {
         // HTTP 模式：先确保会话建立（会话 Cookie 是档案与节点读取的前提）
@@ -51,6 +64,7 @@ export default function GameStoryPlayer() {
             .then(setRemoteAssets)
             .catch(() => undefined),
         ])
+        if (seq !== loadSeq.current) return
         for (const c of clues) clueTitles.current.set(c.id, c.title)
         const summary = chapters.find((c) => c.id === nodes.chapterId)
         setChapterTitle(summary ? `${summary.number}　${summary.title}` : nodes.chapterId)
@@ -60,6 +74,7 @@ export default function GameStoryPlayer() {
         let startId = entry.id
         if (mode === 'resume') {
           const profile = await gameApi.getProfile()
+          if (seq !== loadSeq.current) return
           if (profile.currentChapterId === nodes.chapterId && profile.currentNodeId) {
             const resumed = nodes.nodes.find((n) => n.id === profile.currentNodeId)
             if (resumed) startId = resumed.id
@@ -70,6 +85,7 @@ export default function GameStoryPlayer() {
         setEnding(null)
         setToasts([])
       } catch (e) {
+        if (seq !== loadSeq.current) return
         setError(e instanceof Error ? e.message : '章节载入失败')
       }
     },
@@ -120,9 +136,10 @@ export default function GameStoryPlayer() {
             title: clueTitles.current.get(e.clueId) ?? e.clueId,
           }))
           setToasts((prev) => [...prev, ...items])
-          window.setTimeout(() => {
+          const timer = window.setTimeout(() => {
             setToasts((prev) => prev.filter((t) => !items.some((i) => i.id === t.id)))
           }, 4200)
+          toastTimers.current.push(timer)
         }
         void refresh()
       } catch (e) {

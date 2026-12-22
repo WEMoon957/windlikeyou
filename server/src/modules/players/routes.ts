@@ -17,6 +17,7 @@ import {
   deleteSave,
   getProfile,
   listMyClues,
+  listMyEndings,
   listRelationships,
   listSaves,
   loadSave,
@@ -94,6 +95,13 @@ export function createPlayersRouter(deps: AppDeps): Router {
     '/me/clues',
     asyncRoute(async (req, res) => {
       res.json({ clueIds: await listMyClues(deps.db, (req as AuthedRequest).auth.userId) })
+    }),
+  )
+
+  router.get(
+    '/me/endings',
+    asyncRoute(async (req, res) => {
+      res.json({ endingIds: await listMyEndings(deps.db, (req as AuthedRequest).auth.userId) })
     }),
   )
 

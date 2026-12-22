@@ -1,4 +1,6 @@
 import type { GameAsset } from '../assets/types'
+import { createTokenStore } from './tokenStore'
+import type { TokenStore } from './tokenStore'
 import type {
   AdvanceInput,
   AdvanceResult,
@@ -45,6 +47,8 @@ export interface HttpGameApiOptions {
   fetchImpl?: typeof fetch
   /** 幂等键工厂：同一次用户操作复用同一个键，重试不会重复写入 */
   makeIdempotencyKey?: () => string
+  /** Bearer 令牌保管（测试可注入内存实现） */
+  tokenStore?: TokenStore
 }
 
 const defaultKey = (): string => {
@@ -65,6 +69,7 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
   const base = (options.baseUrl ?? '').replace(/\/+$/, '')
   const doFetch: typeof fetch = options.fetchImpl ?? ((...args) => fetch(...args))
   const newKey = options.makeIdempotencyKey ?? defaultKey
+  const tokens = options.tokenStore ?? createTokenStore()
 
   const request = async <T>(
     method: string,
@@ -74,6 +79,9 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
     const headers: Record<string, string> = {}
     if (init.body !== undefined) headers['content-type'] = 'application/json'
     if (init.key) headers['idempotency-key'] = init.key
+    // 跨站场景下 Cookie 可能被浏览器拒收，此时用 Bearer 兜底（服务端优先读 Authorization）
+    const token = tokens.get()
+    if (token) headers.authorization = `Bearer ${token}`
 
     const res = await doFetch(`${base}${path}`, {
       method,
@@ -103,6 +111,11 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
         err?.retryable ?? res.status >= 500,
       )
     }
+
+    // 服务端显式下发令牌时接管后续鉴权（独立 API 备用方案）
+    const issued = (data as { token?: unknown } | null)?.token
+    if (typeof issued === 'string' && issued) tokens.set(issued)
+
     return data as T
   }
 
@@ -126,6 +139,7 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
 
     async logout() {
       await request('POST', '/api/game/auth/logout', { body: {} })
+      tokens.set(null)
     },
 
     bind: (email, password, code) =>
@@ -146,6 +160,11 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
     async listMyClues() {
       const { clueIds } = await request<{ clueIds: string[] }>('GET', '/api/game/me/clues')
       return clueIds
+    },
+
+    async listMyEndings() {
+      const { endingIds } = await request<{ endingIds: string[] }>('GET', '/api/game/me/endings')
+      return endingIds
     },
 
     getRelationships: () => request<RelationshipState[]>('GET', '/api/game/me/relationships'),

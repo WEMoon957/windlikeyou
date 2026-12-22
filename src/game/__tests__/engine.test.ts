@@ -114,4 +114,28 @@ describe('本地剧情引擎', () => {
       evaluateCondition({ kind: 'variable', subject: 'x', operator: 'unknown' as unknown as CompareOperator, value: 1 }, state),
     ).toThrow()
   })
+
+  it('发放不存在的线索属于内容配置错误（与服务端一致）', () => {
+    const state = emptyState()
+    const known = new Set(['clue-ok'])
+    expect(() =>
+      applyEffects([{ kind: 'grant_clue', subject: 'clue-missing' }], state, {
+        chapterCode: 'c',
+        knownClueIds: known,
+      }),
+    ).toThrow(/不存在的线索/)
+    expect(state.clues.size).toBe(0)
+
+    applyEffects([{ kind: 'grant_clue', subject: 'clue-ok' }], state, {
+      chapterCode: 'c',
+      knownClueIds: known,
+    })
+    expect([...state.clues]).toEqual(['clue-ok'])
+  })
+
+  it('未提供线索清单时不做校验（保持向后兼容）', () => {
+    const state = emptyState()
+    applyEffects([{ kind: 'grant_clue', subject: 'clue-anything' }], state, { chapterCode: 'c' })
+    expect([...state.clues]).toEqual(['clue-anything'])
+  })
 })

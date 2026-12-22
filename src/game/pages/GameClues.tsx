@@ -56,11 +56,8 @@ export default function GameClues() {
     filter === 'all' ? true : filter === 'collected' ? collectedIds.includes(c.id) : !collectedIds.includes(c.id),
   )
 
-  /** 道具与线索图鉴：只展示已审核通过的资产 */
-  const gallery = useMemo(
-    () => [...listAssets('item'), ...listAssets('clue')].filter((a) => !!getPlayableAsset(a.assetId)),
-    [],
-  )
+  /** 道具与线索图鉴：只展示已审核通过的资产（资产清单可能在运行时被服务端覆盖，需重新求值） */
+  const gallery = [...listAssets('item'), ...listAssets('clue')].filter((a) => !!getPlayableAsset(a.assetId))
 
   const collect = async (id: string) => {
     if (mode === 'http') {

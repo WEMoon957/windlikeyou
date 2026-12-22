@@ -3,6 +3,7 @@ import type { CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { chapters, findChapter, parseBlocks } from '../data/chapters'
 import { asset } from '../lib/asset'
+import { safeGetItem, safeSetItem } from '../lib/storage'
 
 const FONT_SIZES = [16, 18, 20, 22, 24]
 const PREF_KEY = 'qf-rk:reader-pref'
@@ -20,9 +21,11 @@ interface Progress {
 
 function readPref(): Pref {
   try {
-    const v = JSON.parse(localStorage.getItem(PREF_KEY) || 'null')
+    const v = JSON.parse(safeGetItem(PREF_KEY) || 'null')
     if (v && typeof v.size === 'number' && typeof v.night === 'boolean') {
-      return { size: Math.min(Math.max(v.size, 0), FONT_SIZES.length - 1), night: v.night }
+      // 必须是整数下标：1.5 会让 FONT_SIZES[1.5] 变成 undefined，字号写成 undefinedpx
+      const size = Number.isInteger(v.size) ? v.size : Math.round(v.size)
+      return { size: Math.min(Math.max(size, 0), FONT_SIZES.length - 1), night: v.night }
     }
   } catch {
     /* 忽略损坏的本地数据 */
@@ -32,7 +35,7 @@ function readPref(): Pref {
 
 function readProgress(id: string): Progress | null {
   try {
-    const v = JSON.parse(localStorage.getItem(PROGRESS_KEY + id) || 'null')
+    const v = JSON.parse(safeGetItem(PROGRESS_KEY + id) || 'null')
     if (v && typeof v.ratio === 'number') return { ratio: v.ratio, y: Number(v.y) || 0 }
   } catch {
     /* 忽略损坏的本地数据 */
@@ -76,7 +79,8 @@ export default function Story() {
   const [toast, setToast] = useState('')
 
   useEffect(() => {
-    localStorage.setItem(PREF_KEY, JSON.stringify(pref))
+    // 存储不可用（隐私模式/配额满）时静默降级，不能让异常冒泡导致白屏
+    safeSetItem(PREF_KEY, JSON.stringify(pref))
   }, [pref])
 
   useEffect(() => {
@@ -87,7 +91,7 @@ export default function Story() {
       setProgress(ratio)
       if (timer) window.clearTimeout(timer)
       timer = window.setTimeout(() => {
-        localStorage.setItem(PROGRESS_KEY + chapter.id, JSON.stringify({ ratio, y: window.scrollY }))
+        safeSetItem(PROGRESS_KEY + chapter.id, JSON.stringify({ ratio, y: window.scrollY }))
       }, 400)
     }
     onScroll()
@@ -127,7 +131,7 @@ export default function Story() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
-  const fontSize = FONT_SIZES[pref.size]
+  const fontSize = FONT_SIZES[pref.size] ?? FONT_SIZES[1]
 
   return (
     <div className={`reader ${pref.night ? 'night' : 'paper'}`} style={{ '--reader-size': `${fontSize}px` } as CSSProperties}>

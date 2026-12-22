@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { asset } from '../lib/asset'
+import { safeGetItem, safeSetItem } from '../lib/storage'
 
 const RECIPIENTS = ['若葵', '李俊颖', '萧如玉', '芈琳娜', '李烨', '烈', '苍', '玄霄']
 const STORE_KEY = 'qf-rk:letters'
@@ -18,13 +19,34 @@ const today = () => {
   return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`
 }
 
+/** 单条信件的结构校验：缺字段会让预览出现 undefined，受控输入退化为非受控 */
+const isLetter = (v: unknown): v is Letter => {
+  if (!v || typeof v !== 'object') return false
+  const l = v as Record<string, unknown>
+  return (
+    typeof l.id === 'string' &&
+    typeof l.to === 'string' &&
+    typeof l.title === 'string' &&
+    typeof l.body === 'string' &&
+    typeof l.from === 'string' &&
+    typeof l.date === 'string'
+  )
+}
+
 function loadLetters(): Letter[] {
   try {
-    const v = JSON.parse(localStorage.getItem(STORE_KEY) || '[]')
-    return Array.isArray(v) ? v : []
+    const v: unknown = JSON.parse(safeGetItem(STORE_KEY) || '[]')
+    return Array.isArray(v) ? v.filter(isLetter) : []
   } catch {
     return []
   }
+}
+
+/** 信件 id：Date.now() 在同一毫秒会重复，导致 React 重复 key 且删除会一次删掉两封 */
+const newLetterId = (): string => {
+  const c = globalThis.crypto
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID()
+  return `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 function letterText(l: Letter) {
@@ -50,7 +72,10 @@ export default function Ruyi() {
   const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    localStorage.setItem(STORE_KEY, JSON.stringify(letters))
+    // 存储不可用（隐私模式/配额满）时静默降级，不能让异常冒泡导致白屏
+    if (!safeSetItem(STORE_KEY, JSON.stringify(letters))) {
+      setNotice('浏览器拒绝写入本地存储，信件无法保存')
+    }
   }, [letters])
 
   useEffect(() => {
@@ -80,7 +105,7 @@ export default function Ruyi() {
       setNotice('请先写下标题与正文')
       return
     }
-    setLetters((prev) => [{ ...draft, id: `${Date.now()}` }, ...prev])
+    setLetters((prev) => [{ ...draft, id: newLetterId() }, ...prev])
     setNotice('已保存到本地')
   }
 

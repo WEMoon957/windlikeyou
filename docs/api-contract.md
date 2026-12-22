@@ -12,6 +12,8 @@
 **鉴权与用户隔离**
 
 - 会话由服务端签发，HttpOnly Cookie 承载（`qf_game_session`），前端不持有令牌；服务端同时支持 `Authorization: Bearer <令牌>`（独立 API 备用方案）。
+- 会话 Cookie 的 `SameSite` / `Secure` 由环境变量决定：`SESSION_COOKIE_SAME_SITE`（`lax` / `strict` / `none`）与 `SESSION_COOKIE_SECURE`（`auto` / `always` / `never`）。`none` 模式自动附带 `Secure`，且与 `SESSION_COOKIE_SECURE=never` 互斥（配置即启动失败）。
+- 独立 API 备用方案的第二道兜底：设 `SESSION_TOKEN_IN_BODY=1` 时，会话/登录/注册/绑定接口会在响应体里附带 `token` 字段；前端把它存进 `sessionStorage` 并改用 `Authorization: Bearer`。令牌进入响应体后即可被脚本读取，因此该开关默认关闭。
 - 游客首次进入由 `POST /api/game/session` 签发游客主体；可原地升级为账号（同一 `user_id`，云端游客数据保留）。
 - 账号 = 邮箱 + 密码 + 邮箱验证码；验证码 15 分钟有效、60 秒内不重复发送、错误 5 次即失效。
 - `user_id` 一律由服务端从会话注入，**禁止前端传入**：请求体出现身份字段、出现状态字段（`variables` / `collectedClueIds` 等）一律 `VALIDATION_FAILED`。
@@ -53,6 +55,7 @@
 | GET | `/api/game/pending-placeholders` | `listPendingPlaceholders()` | 待作者确认的设定占位（仅标题） |
 | GET | `/api/game/content/version` | `getContentVersion()` | 内容版本指纹（失效本地缓存用） |
 | GET | `/api/game/me/clues` | `listMyClues()` | 服务端已发放的线索 id |
+| GET | `/api/game/me/endings` | `listMyEndings()` | 玩家已解锁的结局 id，**只读** |
 | GET | `/api/game/me/relationships` | `getRelationships()` | 人物关系当前值，**只读** |
 | GET | `/api/game/me/saves` | `listSaves()` | 存档槽位列表 |
 | PUT | `/api/game/me/saves/{slot}` | `createSave(slot, name?, overwrite?)` | 新建存档；覆盖必须显式 `overwrite: true` |
@@ -75,7 +78,7 @@
 type ContentStatus = 'draft' | 'pending_author' | 'approved' | 'published'
 type Scalar = string | number | boolean
 
-interface GuestSession { guestId: string; createdAt: string; account: null | { accountId: string; maskedEmail: string } }
+interface GuestSession { guestId: string; createdAt: string; account: null | { accountId: string; maskedEmail: string }; token?: string }
 
 interface PlayerProfile {
   guestId: string
@@ -137,6 +140,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 - 运行时文件系统仅 `TMPDIR` 可写且不持久，存档与缓存必须放外部存储。
 - 函数能否向任意外部主机/端口出网（数据库 5432）尚未验证；若不满足，按 `deploy/ops-runbook.md` §8 启用独立 API 备用方案。
 - 独立 API 备用方案需要跨源访问：服务端对 `ALLOWED_ORIGINS` 白名单来源下发 CORS 头并允许携带会话 Cookie（`server/src/middleware/cors.ts`），白名单为空时不做跨源放行。
+- 跨源部署的 Cookie 与令牌两条路都已实现：`SESSION_COOKIE_SAME_SITE=none` 解决 Cookie 被拒收，`SESSION_TOKEN_IN_BODY=1` 解决浏览器彻底不允许带凭据的情况（前端改走 `Authorization: Bearer`）。
 
 ## 7. 剧情引擎与资产接口（Phase 2 追加）
 

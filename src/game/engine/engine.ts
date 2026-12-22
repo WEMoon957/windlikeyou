@@ -93,7 +93,7 @@ const asNumber = (value: unknown, what: string): number => {
 export function applyEffects(
   effects: StoryEffect[],
   state: EngineState,
-  context: { chapterCode: string },
+  context: { chapterCode: string; knownClueIds?: ReadonlySet<string> },
 ): EngineEvent[] {
   const events: EngineEvent[] = []
 
@@ -117,6 +117,10 @@ export function applyEffects(
         break
       }
       case 'grant_clue': {
+        // 与服务端一致：发放不存在的线索属于内容配置错误，必须当场暴露而不是静默计入统计
+        if (context.knownClueIds && !context.knownClueIds.has(effect.subject)) {
+          throw new Error(`内容配置错误：发放了不存在的线索 ${effect.subject}`)
+        }
         if (!state.clues.has(effect.subject)) {
           state.clues.add(effect.subject)
           events.push({ type: 'clue_granted', clueId: effect.subject })

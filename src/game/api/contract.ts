@@ -10,6 +10,11 @@ export interface GuestSession {
   createdAt: string
   /** 原型阶段恒为 null；后端落地后由服务端签发 */
   account: null | { accountId: string; maskedEmail: string }
+  /**
+   * 会话令牌：仅 HTTP 模式且服务端显式开启 SESSION_TOKEN_IN_BODY 时出现。
+   * 用于跨站场景下 Cookie 被浏览器拒收时，改走 Authorization: Bearer。
+   */
+  token?: string
 }
 
 export interface PlayerStats {
@@ -323,6 +328,8 @@ export interface GameApi {
   listPendingPlaceholders(): Promise<PendingPlaceholder[]>
   /** 服务端已发放的线索 id（只读） */
   listMyClues(): Promise<string[]>
+  /** 玩家已解锁的结局 id（只读）；用于区分「已解锁」与「尚未解锁」的结局 */
+  listMyEndings(): Promise<string[]>
   getRelationships(): Promise<RelationshipState[]>
   listSaves(): Promise<SaveSlot[]>
   /** overwrite 必须显式为 true 才会覆盖已有槽位（HTTP 模式由服务端强制） */

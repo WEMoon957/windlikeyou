@@ -79,7 +79,14 @@ export default function MapleLeaves({ count = 28 }: { count?: number }) {
 
     if (reduceMotion) {
       draw()
-      return () => window.removeEventListener('resize', resize)
+      // 改 canvas.width 会清空画布，尺寸变化后必须重绘，否则枫叶永久消失
+      const onResize = () => {
+        resize()
+        draw()
+      }
+      window.removeEventListener('resize', resize)
+      window.addEventListener('resize', onResize)
+      return () => window.removeEventListener('resize', onResize)
     }
 
     let last = performance.now()

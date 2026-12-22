@@ -1,30 +1,31 @@
 import { useEffect, useState } from 'react'
 import { gameApi } from '../api'
 import { resolveAssetUrl } from '../assets/registry'
-import type { EndingSummary, PlayerProfile } from '../api/contract'
+import type { EndingSummary } from '../api/contract'
 
 export default function GameEndings() {
   const [items, setItems] = useState<EndingSummary[]>([])
-  const [profile, setProfile] = useState<PlayerProfile | null>(null)
+  const [unlockedIds, setUnlockedIds] = useState<string[]>([])
 
   useEffect(() => {
     let alive = true
-    void Promise.all([gameApi.listEndings(), gameApi.getProfile()]).then(([list, p]) => {
+    void Promise.all([gameApi.listEndings(), gameApi.listMyEndings()]).then(([list, mine]) => {
       if (!alive) return
       setItems(list)
-      setProfile(p)
+      setUnlockedIds(mine)
     })
     return () => {
       alive = false
     }
   }, [])
 
-  const unlocked = profile?.stats.endingsUnlocked ?? 0
+  // 只展示已解锁的结局：未解锁的保留位置，用问号占位，不剧透标题与插画
+  const unlocked = new Set(unlockedIds)
 
   return (
     <section>
       <h2 className="g-section-title">
-        结局收藏（已解锁 {unlocked} / {items.length}）
+        结局收藏（已解锁 {unlockedIds.length} / {items.length}）
       </h2>
       {items.length === 0 ? (
         <div className="g-empty">
@@ -34,17 +35,20 @@ export default function GameEndings() {
       ) : (
         <div className="g-list">
           {items.map((e) => {
-            const cover = resolveAssetUrl(e.illustrationAssetId)
+            const isUnlocked = unlocked.has(e.id)
+            const cover = isUnlocked ? resolveAssetUrl(e.illustrationAssetId) : null
             return (
               <article className="g-item" key={e.id}>
                 {cover ? (
                   <img className="g-chapter-cover" src={cover} alt={e.title} width={1920} height={1080} loading="lazy" />
                 ) : null}
                 <div className="g-item-head">
-                  <h3 className="g-item-title">{e.title}</h3>
-                  <span className="g-badge">{e.kind}</span>
+                  <h3 className="g-item-title">{isUnlocked ? e.title : '？？？'}</h3>
+                  <span className="g-badge">{isUnlocked ? e.kind : '未解锁'}</span>
                 </div>
-                <p className="g-item-text">{e.description}</p>
+                <p className="g-item-text">
+                  {isUnlocked ? e.description : '通关对应分支后解锁。'}
+                </p>
               </article>
             )
           })}

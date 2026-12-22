@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { asset } from '../../lib/asset'
+import { resolveSceneBackground } from '../assets/registry'
 import { gameApi } from '../api'
 import type { ClueSummary, SceneSummary } from '../api/contract'
 
@@ -29,7 +30,10 @@ export default function GameWorld() {
     <section>
       <h2 className="g-section-title">场景</h2>
       <div className="g-grid">
-        {scenes.map((s) => (
+        {scenes.map((s) => {
+          // 场景没有站点配图时回落到剧情矢量背景；两者都没有则不渲染 img（避免破图）
+          const image = s.image ? asset(s.image) : resolveSceneBackground(s.id)
+          return (
           <button
             type="button"
             key={s.id}
@@ -38,14 +42,15 @@ export default function GameWorld() {
             aria-pressed={s.id === activeId}
           >
             <span className="g-card-img">
-              <img src={asset(s.image)} alt={s.imageAlt} width={1920} height={1080} loading="lazy" />
+              {image ? <img src={image} alt={s.imageAlt} width={1920} height={1080} loading="lazy" /> : null}
             </span>
             <span className="g-card-body">
               <span className="g-card-title">{s.name}</span>
               <span className="g-card-desc">{s.description}</span>
             </span>
           </button>
-        ))}
+          )
+        })}
       </div>
 
       {active && (
