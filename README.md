@@ -53,7 +53,7 @@ server/
 public/
   images/           站点用图（AI 立绘 webp）
     events/          节气活动配图（一节日一图）
-  game-assets/      剧情矢量资产（SVG）：背景 / 立绘 / 插画 / 道具 / 线索 / 封面 / 结局
+  game-assets/      剧情资产：背景 / 立绘 / 插画 / 道具 / 线索 / 封面 / 结局（SVG + AI 位图 webp）
 deploy/             FunctionWeb 构建与运维脚本
 docs/               API 契约、美术规范、数据库选型
 ```
@@ -80,7 +80,8 @@ docs/               API 契约、美术规范、数据库选型
 美术风格、命名规则与角色视觉档案见 [docs/art-spec.md](docs/art-spec.md)。
 
 当前资产：背景 11 张、人物立绘 6 人 × 6 变体、关键插画 7 张、道具 4 件、线索 3 张、
-章节封面 1 张、结局插画 3 张、UI 素材 2 张。
+章节封面 1 张、结局插画 3 张、UI 素材 2 张。其中剧情实际引用的 28 个（背景 6 / 立绘 14 / 插画 5 / 结局 3）
+已替换为 AI 位图 webp，清单见 `scripts/art/raster-assets.json`。
 
 ## 节气活动（由开发者维护）
 

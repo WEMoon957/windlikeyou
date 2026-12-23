@@ -245,9 +245,19 @@ const ASSETS = []
  * 因此本批不产出未被剧情引用的可选资产；需要时把 id 从这里移除并重新生成。
  */
 const OMIT = new Set(['world-fengguo-map', 'ui-maple-corner'])
+/**
+ * 已由 AI 位图（webp）替换的资产，登记在 scripts/art/raster-assets.json。
+ * 元数据（名称、描述、characterId、sceneId）仍以这里的 reg() 为准，
+ * 但不再产出 SVG：清单里的 filePath 指向同名 .webp，版本号取登记值。
+ */
+const RASTER = new Map(
+  JSON.parse(readFileSync(join(ROOT, 'scripts', 'art', 'raster-assets.json'), 'utf8')).map((r) => [r.assetId, r]),
+)
 const reg = (meta, svg) => {
   if (OMIT.has(meta.assetId)) return
-  ASSETS.push({ ...meta, svg })
+  const raster = RASTER.get(meta.assetId)
+  if (raster) ASSETS.push({ ...meta, raster })
+  else ASSETS.push({ ...meta, svg })
 }
 
 /* ================================================================ 背景 */
@@ -2525,6 +2535,35 @@ function main() {
   const manifestAssets = []
   const problems = []
   for (const a of ASSETS) {
+    if (a.raster) {
+      // AI 位图：只登记，不产出；尺寸直接从 webp 文件头读取
+      const file = a.file.replace(/\.svg$/, '.webp')
+      const abs = join(OUT_DIR, file)
+      if (!existsSync(abs)) {
+        problems.push(`missing raster ${file}`)
+        continue
+      }
+      const buf = readFileSync(abs)
+      const [width, height] = webpSize(buf)
+      const limit = a.assetType === 'character' ? 300000 : 500000
+      if (buf.length > limit) problems.push(`${file} ${buf.length}B > ${limit}B`)
+      manifestAssets.push({
+        assetId: a.assetId,
+        assetType: a.assetType,
+        name: a.name,
+        description: a.description,
+        filePath: `game-assets/${file}`,
+        width,
+        height,
+        version: a.raster.version ?? 2,
+        status: 'approved',
+        ...(a.characterId ? { characterId: a.characterId } : {}),
+        ...(a.sceneId ? { sceneId: a.sceneId } : {}),
+        storyId: STORY_ID,
+        ...(a.chapterId ? { chapterId: a.chapterId } : {}),
+      })
+      continue
+    }
     const abs = join(OUT_DIR, a.file)
     mkdirSync(dirname(abs), { recursive: true })
     writeFileSync(abs, a.svg)
@@ -2573,7 +2612,8 @@ function main() {
   writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n')
   const byType = {}
   for (const a of manifestAssets) byType[a.assetType] = (byType[a.assetType] || 0) + 1
-  console.log(`generated ${ASSETS.length} svg, manifest ${manifestAssets.length} assets`, JSON.stringify(byType))
+  const rasterCount = ASSETS.filter((a) => a.raster).length
+  console.log(`generated ${ASSETS.length - rasterCount} svg, registered ${rasterCount} raster, manifest ${manifestAssets.length} assets`, JSON.stringify(byType))
   if (problems.length) console.log('PROBLEMS:\n' + problems.join('\n'))
 }
 

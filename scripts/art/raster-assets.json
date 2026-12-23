@@ -1,0 +1,142 @@
+[
+  {
+    "assetId": "bg-wusheng-street",
+    "file": "backgrounds/bg-wusheng-street.webp",
+    "version": 2
+  },
+  {
+    "assetId": "bg-ruyi-interior",
+    "file": "backgrounds/bg-ruyi-interior.webp",
+    "version": 2
+  },
+  {
+    "assetId": "bg-ruyi-gate",
+    "file": "backgrounds/bg-ruyi-gate.webp",
+    "version": 2
+  },
+  {
+    "assetId": "bg-palace-hall",
+    "file": "backgrounds/bg-palace-hall.webp",
+    "version": 2
+  },
+  {
+    "assetId": "bg-tingyu-courtyard",
+    "file": "backgrounds/bg-tingyu-courtyard.webp",
+    "version": 2
+  },
+  {
+    "assetId": "bg-luofeng-night",
+    "file": "backgrounds/bg-luofeng-night.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ill-wusheng-panorama",
+    "file": "illustrations/ill-wusheng-panorama.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ill-luofeng-ambush",
+    "file": "illustrations/ill-luofeng-ambush.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ill-black-qi",
+    "file": "illustrations/ill-black-qi.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ill-ruokui-lingxi",
+    "file": "illustrations/ill-ruokui-lingxi.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ill-half-maple",
+    "file": "illustrations/ill-half-maple.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ending-ruyi-lamp",
+    "file": "endings/ending-ruyi-lamp.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ending-palace-return",
+    "file": "endings/ending-palace-return.webp",
+    "version": 2
+  },
+  {
+    "assetId": "ending-night-luofeng",
+    "file": "endings/ending-night-luofeng.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-ruokui-calm-front",
+    "file": "characters/ruokui/char-ruokui-calm-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-ruokui-calm-turn",
+    "file": "characters/ruokui/char-ruokui-calm-turn.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-ruokui-alert-front",
+    "file": "characters/ruokui/char-ruokui-alert-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-ruokui-alert-turn",
+    "file": "characters/ruokui/char-ruokui-alert-turn.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-lijunying-calm-front",
+    "file": "characters/lijunying/char-lijunying-calm-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-lijunying-alert-front",
+    "file": "characters/lijunying/char-lijunying-alert-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-lijunying-alert-turn",
+    "file": "characters/lijunying/char-lijunying-alert-turn.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-liye-calm-front",
+    "file": "characters/liye/char-liye-calm-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-liye-alert-front",
+    "file": "characters/liye/char-liye-alert-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-liye-alert-turn",
+    "file": "characters/liye/char-liye-alert-turn.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-milinna-calm-front",
+    "file": "characters/milinna/char-milinna-calm-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-milinna-gentle-front",
+    "file": "characters/milinna/char-milinna-gentle-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-xiaoruyu-calm-front",
+    "file": "characters/xiaoruyu/char-xiaoruyu-calm-front.webp",
+    "version": 2
+  },
+  {
+    "assetId": "char-xiaoruyu-gentle-turn",
+    "file": "characters/xiaoruyu/char-xiaoruyu-gentle-turn.webp",
+    "version": 2
+  }
+]
