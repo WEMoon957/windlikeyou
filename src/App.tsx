@@ -6,6 +6,8 @@ import CharacterDetail from './pages/CharacterDetail'
 import Characters from './pages/Characters'
 import Events from './pages/Events'
 import Hall from './pages/Hall'
+import History from './pages/History'
+import HistoryDetail from './pages/HistoryDetail'
 import Home from './pages/Home'
 import Lore from './pages/Lore'
 import Ruyi from './pages/Ruyi'
@@ -35,6 +37,8 @@ export default function App() {
           <Route path="/characters" element={<Characters />} />
           <Route path="/characters/:id" element={<CharacterDetail />} />
           <Route path="/lore" element={<Lore />} />
+          <Route path="/history" element={<History />} />
+          <Route path="/history/:id" element={<HistoryDetail />} />
           <Route path="/events" element={<Events />} />
           <Route path="/ruyi" element={<Ruyi />} />
           <Route

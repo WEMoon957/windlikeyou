@@ -1,0 +1,86 @@
+/** 0003 历史事件迁移与回滚：正向应用、日期类型、回滚表/记录/业务数据保留 */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { runMigrations, rollbackMigration } from '../src/database/migrator'
+import { createPgliteDatabase } from '../src/database/pglite'
+import type { Database } from '../src/database/client'
+
+let db: Database
+
+beforeAll(async () => {
+  db = await createPgliteDatabase()
+}, 60_000)
+
+afterAll(async () => {
+  await db.close()
+})
+
+const appliedVersions = async () =>
+  (await db.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version')).rows.map(
+    (r) => r.version,
+  )
+
+const tableExists = async (name: string) =>
+  (
+    await db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'public' AND table_name = $1`,
+      [name],
+    )
+  ).rows[0].n > 0
+
+describe('0003_historical_events 迁移与回滚', () => {
+  it('首次迁移应用 0001/0002/0003，表可写入且日期按 YYYY-MM-DD 返回', async () => {
+    const first = await runMigrations(db)
+    expect(first.applied).toEqual(['0001_init.sql', '0002_story_visual.sql', '0003_historical_events.sql'])
+    expect(await tableExists('historical_events')).toBe(true)
+
+    await db.query(
+      `INSERT INTO historical_events (code, title, event_date, category, importance, status)
+       VALUES ('mig-event', '迁移测试事件', '2026-12-23', 'royal', 'national_major', 'published')`,
+    )
+    const { rows } = await db.query<{ event_date: string; raw_date: string }>(
+      `SELECT to_char(event_date, 'YYYY-MM-DD') AS event_date, event_date::text AS raw_date
+       FROM historical_events WHERE code = 'mig-event'`,
+    )
+    expect(rows[0].event_date).toBe('2026-12-23')
+    expect(rows[0].raw_date).toBe('2026-12-23')
+  })
+
+  it('回滚 0003：表消失、迁移记录只剩 0001/0002、stories 数据保留', async () => {
+    await db.query(
+      `INSERT INTO stories (slug, title, status) VALUES ('rollback-keep', '回滚保留故事', 'published')`,
+    )
+
+    const out = await rollbackMigration(db, '0003_historical_events.sql')
+    expect(out).toEqual({
+      rolledBack: '0003_historical_events.sql',
+      remaining: ['0001_init.sql', '0002_story_visual.sql'],
+    })
+    expect(await tableExists('historical_events')).toBe(false)
+    expect(await appliedVersions()).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+
+    const stories = await db.query<{ slug: string; title: string }>(
+      `SELECT slug, title FROM stories WHERE slug = 'rollback-keep'`,
+    )
+    expect(stories.rows).toEqual([{ slug: 'rollback-keep', title: '回滚保留故事' }])
+  })
+
+  it('再次迁移只应用 0003；已应用 0003 时回滚 0002 被拒绝', async () => {
+    const again = await runMigrations(db)
+    expect(again.applied).toEqual(['0003_historical_events.sql'])
+    expect(again.skipped).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+    expect(await tableExists('historical_events')).toBe(true)
+
+    await expect(rollbackMigration(db, '0002_story_visual.sql')).rejects.toThrow(/最新/)
+    expect(await appliedVersions()).toEqual(['0001_init.sql', '0002_story_visual.sql', '0003_historical_events.sql'])
+  })
+
+  it('回滚 0003 后再次回滚被拒绝（尚未应用），缺少回滚脚本的版本与未知版本也报错', async () => {
+    const out = await rollbackMigration(db, '0003_historical_events.sql')
+    expect(out.remaining).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+
+    await expect(rollbackMigration(db, '0003_historical_events.sql')).rejects.toThrow(/尚未应用/)
+    await expect(rollbackMigration(db, '0001_init.sql')).rejects.toThrow(/回滚/)
+    await expect(rollbackMigration(db, '9999_unknown.sql')).rejects.toThrow(/未知/)
+    expect(await appliedVersions()).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+  })
+})

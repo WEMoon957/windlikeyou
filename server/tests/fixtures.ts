@@ -46,6 +46,59 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
     [story.id, charA.id, charB.id],
   )
 
+  // 历史大事件：3 条已发布 + 1 条草稿（草稿任何公开接口都不可见）
+  const historicalEvent = (
+    code: string,
+    title: string,
+    eventDate: string,
+    category: string,
+    importance: string,
+    status: 'draft' | 'published',
+    relatedCharacters: { id: string; name: string }[] = [],
+    relatedEventIds: string[] = [],
+  ) =>
+    tx.query(
+      `INSERT INTO historical_events
+         (code, title, event_date, category, importance, summary, content, historical_significance,
+          related_characters, related_event_ids, event_status, status, created_at, updated_at)
+       VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9::jsonb,$10::text[],'occurred',$11,
+               '2026-12-23T00:00:00Z','2026-12-23T00:00:00Z')`,
+      [
+        code,
+        title,
+        eventDate,
+        category,
+        importance,
+        `${title}摘要`,
+        `${title}正文`,
+        `${title}历史意义`,
+        JSON.stringify(relatedCharacters),
+        relatedEventIds,
+        status,
+      ],
+    )
+
+  await historicalEvent('evt-old', '旧日文化纪事', '2024-05-01', 'culture', 'record', 'published')
+  await historicalEvent('evt-treaty', '枫国通商条约', '2025-06-01', 'diplomacy', 'national', 'published')
+  await historicalEvent(
+    'evt-palace',
+    '新皇宫落成',
+    '2026-12-23',
+    'royal',
+    'national_major',
+    'published',
+    [{ id: 'char-a', name: '甲' }],
+    ['evt-treaty', 'evt-draft', 'evt-old', 'evt-old', 'evt-missing', 'evt-palace'],
+  )
+  await historicalEvent(
+    'evt-draft',
+    '未发布的草稿事件',
+    '2026-12-30',
+    'royal',
+    'national_major',
+    'draft',
+  )
+
   const scene = await one(
     `INSERT INTO story_scenes (story_id, code, name, status, investigable, sort_order)
      VALUES ($1, 'scene-x', '书房', 'published', true, 0) RETURNING id`,

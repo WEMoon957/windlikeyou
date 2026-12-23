@@ -11,6 +11,7 @@
     "test:server": "vitest run server/tests",
     "server:check": "tsc -p server/tsconfig.json --noEmit",
     "server:migrate": "tsx server/scripts/migrate.ts",
+    "server:rollback": "tsx server/scripts/rollback.ts",
     "server:seed": "tsx server/scripts/seed.ts",
     "server:dev": "tsx server/src/index.ts"
   },

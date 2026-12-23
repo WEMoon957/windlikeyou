@@ -154,6 +154,29 @@ export interface SeedAsset {
   chapterId?: string
 }
 
+export interface SeedHistoricalEventCharacter {
+  id: string
+  name: string
+}
+
+export interface SeedHistoricalEvent {
+  id: string
+  title: string
+  /** 发生日期（YYYY-MM-DD，公历，无时区） */
+  eventDate: string
+  category: string
+  importance: string
+  summary: string
+  content: string
+  historicalSignificance: string
+  relatedCharacters: SeedHistoricalEventCharacter[]
+  relatedEventIds: string[]
+  status: 'draft' | 'published'
+  eventStatus: 'occurred' | 'ongoing' | 'upcoming'
+  createdAt?: string
+  updatedAt?: string
+}
+
 export interface SeedContent {
   chapters: SeedChapter[]
   scenes: SeedScene[]
@@ -165,6 +188,8 @@ export interface SeedContent {
   storyChapters?: SeedStoryChapter[]
   /** 图片资产清单（可为空清单） */
   assets?: SeedAsset[]
+  /** 历史大事件档案（未提供时不改动库中已有条目） */
+  historicalEvents?: SeedHistoricalEvent[]
 }
 
 export interface SeedCounts {
@@ -177,6 +202,7 @@ export interface SeedCounts {
   storyChapters: number
   nodes: number
   assets: number
+  historicalEvents: number
 }
 
 const deleteOwned = async (tx: Queryable, ownerIds: string[]): Promise<void> => {
@@ -414,6 +440,85 @@ async function seedAssets(
   }
 }
 
+/** 历史大事件日期必须是真实存在的公历日期（YYYY-MM-DD） */
+function isValidEventDate(value: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return false
+  const probe = new Date(Date.UTC(year, month - 1, day))
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
+}
+
+/**
+ * 历史大事件：按 code 幂等 upsert。
+ * - 字段与软删除标记均无变化时不触发 UPDATE，行 id / created_at / updated_at 保持不变；
+ * - 被软删除的条目重新种子时恢复 deleted_at = NULL 并刷新 updated_at。
+ */
+async function seedHistoricalEvents(
+  tx: Queryable,
+  events: SeedHistoricalEvent[],
+  characterIds: Map<string, string>,
+): Promise<void> {
+  for (const event of events) {
+    if (!isValidEventDate(event.eventDate)) {
+      throw new Error(`历史事件 ${event.id} 的日期 ${event.eventDate} 不是合法的 YYYY-MM-DD`)
+    }
+    const relatedCharacters = event.relatedCharacters ?? []
+    for (const character of relatedCharacters) {
+      if (!characterIds.has(character.id)) {
+        throw new Error(`历史事件 ${event.id} 引用了不存在的人物 ${character.id}`)
+      }
+    }
+
+    await tx.query(
+      `INSERT INTO historical_events
+         (code, title, event_date, category, importance, summary, content, historical_significance,
+          related_characters, related_event_ids, event_status, status, created_at, updated_at)
+       VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9::jsonb,$10::text[],$11,$12,
+               coalesce($13::timestamptz, now()), coalesce($14::timestamptz, $13::timestamptz, now()))
+       ON CONFLICT (code) DO UPDATE SET
+         title = EXCLUDED.title, event_date = EXCLUDED.event_date, category = EXCLUDED.category,
+         importance = EXCLUDED.importance, summary = EXCLUDED.summary, content = EXCLUDED.content,
+         historical_significance = EXCLUDED.historical_significance,
+         related_characters = EXCLUDED.related_characters,
+         related_event_ids = EXCLUDED.related_event_ids,
+         event_status = EXCLUDED.event_status, status = EXCLUDED.status,
+         deleted_at = NULL, updated_at = now()
+       WHERE historical_events.deleted_at IS NOT NULL
+          OR historical_events.title IS DISTINCT FROM EXCLUDED.title
+          OR historical_events.event_date IS DISTINCT FROM EXCLUDED.event_date
+          OR historical_events.category IS DISTINCT FROM EXCLUDED.category
+          OR historical_events.importance IS DISTINCT FROM EXCLUDED.importance
+          OR historical_events.summary IS DISTINCT FROM EXCLUDED.summary
+          OR historical_events.content IS DISTINCT FROM EXCLUDED.content
+          OR historical_events.historical_significance IS DISTINCT FROM EXCLUDED.historical_significance
+          OR historical_events.related_characters IS DISTINCT FROM EXCLUDED.related_characters
+          OR historical_events.related_event_ids IS DISTINCT FROM EXCLUDED.related_event_ids
+          OR historical_events.event_status IS DISTINCT FROM EXCLUDED.event_status
+          OR historical_events.status IS DISTINCT FROM EXCLUDED.status`,
+      [
+        event.id,
+        event.title,
+        event.eventDate,
+        event.category,
+        event.importance,
+        event.summary,
+        event.content,
+        event.historicalSignificance,
+        JSON.stringify(relatedCharacters),
+        event.relatedEventIds ?? [],
+        event.eventStatus,
+        event.status,
+        event.createdAt ?? null,
+        event.updatedAt ?? null,
+      ],
+    )
+  }
+}
+
 export async function seedContent(tx: Queryable, content: SeedContent): Promise<SeedCounts> {
   const story = await tx.query<{ id: string }>(
     `INSERT INTO stories (slug, title, status)
@@ -474,6 +579,9 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     )
     characterIds.set(c.id, r.rows[0].id)
   }
+
+  const historicalEvents = content.historicalEvents ?? []
+  await seedHistoricalEvents(tx, historicalEvents, characterIds)
 
   const chapterIds = new Map<string, string>()
   sort = 0
@@ -622,5 +730,6 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     storyChapters: storyChapters.length,
     nodes: nodeCount,
     assets: assets.length,
+    historicalEvents: historicalEvents.length,
   }
 }

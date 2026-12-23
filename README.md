@@ -2,7 +2,7 @@
 
 东方奇幻题材的原创小说站点 + 互动叙事游戏平台。
 
-- **站点部分**（`src/pages`）：封面、故事正文、人物志、枫国秘闻、如意坊留言。
+- **站点部分**（`src/pages`）：封面、故事正文、人物志、枫国秘闻、历史大事件、节气活动、如意坊留言。
 - **游戏部分**（`src/game`）：数据驱动的视觉小说引擎，第一个可玩章节《无声之城》。
 - **服务端**（`server`）：会话、玩家数据、剧情引擎、作者内容管理与资产系统的真实后端。
 
@@ -24,7 +24,8 @@ npm run build      # 类型检查 + 生产构建
 
 ```bash
 npm run server:migrate   # 建表（可重复执行）
-npm run server:seed      # 导入已发布内容
+npm run server:seed      # 导入已发布内容（含历史大事件）
+npm run server:rollback  # 回滚最新一个已应用迁移（需 server/migrations/down/ 下对应脚本）
 npm run server:dev       # 启动 API
 ```
 
@@ -32,8 +33,9 @@ npm run server:dev       # 启动 API
 
 ```text
 src/
-  pages/            站点页面：封面 / 故事 / 人物志 / 秘闻 / 如意坊
-  data/             静态内容：章节正文、人物设定、秘闻条目
+  pages/            站点页面：封面 / 故事 / 人物志 / 秘闻 / 历史大事件 / 节气 / 如意坊
+  data/             静态内容：章节正文、人物设定、秘闻条目、节气活动、历史大事件
+  history/          历史大事件：模型、分类目录、日期/筛选纯函数、local/http 数据接口与 hooks
   game/
     engine/         条件求值与效果应用（剧情引擎核心）
     content/        剧情数据（story/）与内容目录（catalog.ts）
@@ -43,10 +45,10 @@ src/
     components/vn/  视觉小说舞台组件
   styles/           全站与游戏样式
 server/
-  src/modules/      auth / players / advance / content / author / assets / migration
+  src/modules/      auth / players / advance / content / author / assets / migration / history
   src/middleware/   session / security / cors / rateLimit / idempotency
   src/database/     迁移器、种子、仓储层
-  migrations/       SQL 迁移文件
+  migrations/       SQL 迁移文件（down/ 下为对应回滚脚本）
   tests/            服务端集成测试（真实 Express + PGlite）
 public/
   images/           站点用图（AI 立绘 webp）
@@ -58,12 +60,14 @@ docs/               API 契约、美术规范、数据库选型
 
 ## 两种运行模式
 
-游戏层通过 `GameApi` 契约隔离后端实现，由构建变量切换：
+游戏层通过 `GameApi` 契约隔离后端实现，站点「历史大事件」同样有一份 `HistoryApi` 契约（local / http 两套实现），均由构建变量切换：
 
 | 变量 | 取值 | 说明 |
 | --- | --- | --- |
 | `VITE_GAME_API_MODE` | `local`（默认）/ `http` | `local` 为纯前端 Mock；`http` 走真实后端 |
 | `VITE_GAME_API_BASE` | 留空 / 完整地址 | 留空为同源部署；跨源（独立 API 方案）时填 API 域名 |
+| `VITE_HISTORY_API_MODE` | 未设 / `local` / `http` | 历史大事件数据源；未设置时跟随 `VITE_GAME_API_MODE` |
+| `VITE_HISTORY_API_BASE` | 未设 / 完整地址 | 历史事件接口的跨源地址；未设置时跟随 `VITE_GAME_API_BASE` |
 
 `local` 模式把玩家数据放在 `localStorage`，键名前缀 `qf-game:`，与站点既有数据完全隔离；
 `http` 模式把身份交给服务端：会话由 HttpOnly Cookie 承载，写接口一律带 `Idempotency-Key`。
@@ -97,8 +101,30 @@ docs/               API 契约、美术规范、数据库选型
 所以改完数据不用管发布时间。首页弹窗同样只在窗口内出现，且**一次会话只弹一次**
 （`sessionStorage` 在同标签页内跨刷新保留），支持 ESC、点遮罩、关闭按钮三种方式关闭。
 
+## 历史大事件（世界历史档案）
+
+记录枫国世界已经发生并正式入册的重大事件，页面 `#/history`（导航「历史大事件」）与详情 `#/history/:id`。
+它独立于节气活动，条目正式发布后应永久留档。
+
+| 位置 | 作用 |
+| --- | --- |
+| `src/data/historicalEvents.ts` | 唯一内容来源：local 模式直接读取，服务端种子也从这里加载 |
+| `src/history/` | 模型（`types.ts`）、门类与级别目录（`catalog.ts`）、日期/排序/筛选/今日判定纯函数（`date.ts` / `selectors.ts`）、`local` / `http` 数据接口与 hooks |
+| `src/pages/History.tsx` / `HistoryDetail.tsx` | 首页（今日大事件、编年时间轴、纪年与门类筛选）与档案详情页 |
+| `server/migrations/0003_historical_events.sql` | `historical_events` 表；`down/0003_historical_events.down.sql` 为回滚脚本 |
+| `server/src/modules/history/` | 公开只读接口：`GET /api/game/history/events`、`GET /api/game/history/events/:id` |
+
+规则要点：
+
+- **今日大事件**按设备本地日历日与 `eventDate`（`YYYY-MM-DD`）严格匹配：2026-12-23 展示首条事件「芈琳娜乔迁新皇宫」，日期一换即回到空状态，不会把历史事件继续当作今日事件。
+- **发布隔离**：`status` 只有 `draft` / `published`，公开接口与 local 适配器都只返回 `published`；草稿详情与不存在的条目统一 404；本次不提供写接口，前端不持有后台权限。`eventStatus`（如 `occurred`「已发生」）另行记录事件本身的状态。
+- **数据驱动**：八个门类（皇室大事 / 国家大事 / 人物纪事 / 庆典仪式 / 战争与和平 / 外交事件 / 文化事件 / 世界纪事）与事件级别定义在 `src/history/catalog.ts`，数据库不设分类枚举约束，新增门类只需加一项。
+- **首条事件初始化**：`npm run server:seed` 按 `id` 幂等 upsert `milinna-palace-move`；重复执行不会产生重复行，也不改动 `created_at`。
+- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移，回滚 0003 会删除 `historical_events` 表，执行前请先备份。
+
 ## 数据一致性约定
 
+- 历史大事件公开只读：读取接口与 local 适配器只返回 `published` 条目；草稿与不存在的条目统一 404，不暴露后台写权限。
 - 玩家数据访问统一经 `forUser(tx, userId)`：会话用户固定占用 `$1` 并由服务端注入，
   SQL 未以 `$1` 约束用户时直接抛错；请求体出现身份字段一律 `VALIDATION_FAILED`。
 - 内容状态 `draft → pending_author → approved → published`；读取接口只返回 `published`。

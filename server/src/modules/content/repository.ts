@@ -285,6 +285,7 @@ export async function contentVersion(db: Queryable): Promise<string> {
        (SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM story_characters WHERE deleted_at IS NULL),
        (SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM story_clues WHERE deleted_at IS NULL),
        (SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM story_endings WHERE deleted_at IS NULL),
+       (SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM historical_events WHERE deleted_at IS NULL),
        (SELECT count(*)::text || ':' || coalesce(max(updated_at)::text, '') FROM story_nodes),
        (SELECT count(*)::text FROM content_revisions WHERE entity_type = 'placeholder' AND status = 'pending_author')
      ] AS parts`,

@@ -126,10 +126,10 @@ describe('审计与迁移的完整性', () => {
     const db = await createPgliteDatabase()
     try {
       const first = await runMigrations(db)
-      expect(first.applied).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+      expect(first.applied).toEqual(['0001_init.sql', '0002_story_visual.sql', '0003_historical_events.sql'])
       const second = await runMigrations(db)
       expect(second.applied).toEqual([])
-      expect(second.skipped).toEqual(['0001_init.sql', '0002_story_visual.sql'])
+      expect(second.skipped).toEqual(['0001_init.sql', '0002_story_visual.sql', '0003_historical_events.sql'])
 
       await db.query("UPDATE schema_migrations SET checksum = 'tampered' WHERE version = '0001_init.sql'")
       await expect(runMigrations(db)).rejects.toThrow(/checksum 不匹配/)

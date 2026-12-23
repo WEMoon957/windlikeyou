@@ -2,7 +2,7 @@
 
 | 项目 | 内容 |
 |---|---|
-| 文档版本 | v2.0 |
+| 文档版本 | v2.1 |
 | 阶段 | Phase 2（真实后端已实现，线上仍为 local 模式，未部署） |
 | 代码位置 | 契约类型 `src/game/api/contract.ts`；本地实现 `src/game/api/localGameApi.ts`；HTTP 实现 `src/game/api/httpGameApi.ts`；后端 `server/src/modules/*` |
 | 实现选择 | `src/game/api/index.ts`：`VITE_GAME_API_MODE` 默认 `local`（线上不回归），设为 `http` 时走真实后端；跨源部署再设 `VITE_GAME_API_BASE` |
@@ -171,4 +171,35 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 
 ### 7.5 种子
 
-`server/scripts/seed.ts`（可加 `--pglite`）写入目录内容、剧情章节（节点/选项/条件/效果/结局插画/章节封面）与资产清单（`src/game/assets/manifest.json`），按 code / asset_id 幂等 upsert。
+`server/scripts/seed.ts`（可加 `--pglite`）写入目录内容、剧情章节（节点/选项/条件/效果/结局插画/章节封面）、资产清单（`src/game/assets/manifest.json`）与历史大事件（`src/data/historicalEvents.ts`），按 code / asset_id 幂等 upsert。
+
+## 8. 历史大事件接口（公开只读，v2.1 追加）
+
+迁移见 `server/migrations/0003_historical_events.sql`，回滚脚本 `server/migrations/down/0003_historical_events.down.sql`；`npm run server:rollback [-- --version 0003_historical_events.sql]` 只允许回滚最新一个已应用迁移。
+
+表 `historical_events` 以 `code` 为对外稳定 id（即接口里的 `id`），`event_date` 为 `date`（无时区），接口一律以 `to_char(event_date, 'YYYY-MM-DD')` 的纯日期字符串返回，避免时区换算导致日期错位。软删除沿用 `deleted_at`。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/game/history/events` | 已发布历史事件列表（不含长正文），`ORDER BY event_date DESC, code ASC`；匿名可访问，短缓存 + ETag |
+| GET | `/api/game/history/events/{id}` | 已发布事件详情与 `relatedEvents`；草稿、软删除与不存在的条目统一 404 `NOT_FOUND`（响应完全一致） |
+
+- 匿名可访问；**不提供任何写接口**（作者后台本次不开放，前端不持有任何管理权限）。
+- 列表与详情都只返回 `status = 'published'` 且未软删除的条目；`relatedEvents` 与 `relatedEventIds` 只包含已发布且存在的关联条目（按声明顺序，去重、排除自身），草稿、软删除与缺失项不泄露。
+- 数据对象（与 `src/history/types.ts` 一致）：
+
+```ts
+type HistoricalEventStatus = 'draft' | 'published'
+type HistoricalEventPhase = 'occurred' | 'ongoing' | 'upcoming'
+interface HistoricalEventCharacter { id: string; name: string }   // id 对应人物志，name 为入册快照
+interface HistoricalEventSummary { id; title; eventDate; category; importance; summary; relatedCharacters; status; eventStatus; updatedAt }
+interface RelatedHistoricalEvent { id; title; eventDate; category; importance }
+interface HistoricalEventDetail extends HistoricalEventSummary {
+  content; historicalSignificance; relatedEventIds; createdAt; relatedEvents: RelatedHistoricalEvent[]
+}
+```
+
+- 分类与级别是数据驱动编码（`src/history/catalog.ts`：`royal` 皇室大事 / `national` 国家大事 / `personage` 人物纪事 / `ceremony` 庆典仪式 / `war_peace` 战争与和平 / `diplomacy` 外交事件 / `culture` 文化事件 / `world` 世界纪事；级别 `national_major` 国家级重大事件 / `national` / `court` / `record`）。数据库只存编码、不设枚举约束，新增门类无需迁移；中文标签由前端目录映射，未登记编码原样显示。
+- 首条事件：`milinna-palace-move`「芈琳娜乔迁新皇宫」，2026-12-23，`royal`，`national_major`，`relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }]`，`published`，`occurred`。
+- 种子幂等：`seedContent` 按 `code` upsert，仅在字段确有变化时更新 `updated_at`；重复执行不会新增行、不会改动 `created_at` 或行 id。
+- 前端 `HistoryApi`（`src/history/api/contract.ts`）：`listEvents()` / `getEvent(id)`。local 实现读取 `src/data/historicalEvents.ts` 并同样过滤 `draft`；http 实现请求上述只读端点。`VITE_HISTORY_API_MODE` 未设置时跟随 `VITE_GAME_API_MODE`，`VITE_HISTORY_API_BASE` 未设置时跟随 `VITE_GAME_API_BASE`。

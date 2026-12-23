@@ -6,7 +6,7 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { SeedAsset, SeedContent, SeedStoryChapter } from '../src/database/seedContent'
+import type { SeedAsset, SeedContent, SeedHistoricalEvent, SeedStoryChapter } from '../src/database/seedContent'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -34,6 +34,7 @@ export async function loadFrontendContent(): Promise<SeedContent> {
     const catalog = (await vite.ssrLoadModule('/src/game/content/catalog.ts')) as Record<string, unknown>
     const characters = (await vite.ssrLoadModule('/src/data/characters.ts')) as { characters: unknown[] }
     const story = (await vite.ssrLoadModule('/src/game/content/story/index.ts')) as { storyChapters?: unknown[] }
+    const history = (await vite.ssrLoadModule('/src/data/historicalEvents.ts')) as { historicalEvents?: unknown[] }
     return {
       chapters: catalog.gameChapters as SeedContent['chapters'],
       scenes: catalog.scenes as SeedContent['scenes'],
@@ -43,6 +44,7 @@ export async function loadFrontendContent(): Promise<SeedContent> {
       pendingPlaceholders: catalog.pendingPlaceholders as SeedContent['pendingPlaceholders'],
       storyChapters: (story.storyChapters ?? []) as SeedStoryChapter[],
       assets: await loadManifest(),
+      historicalEvents: (history.historicalEvents ?? []) as SeedHistoricalEvent[],
     }
   } finally {
     await vite.close()

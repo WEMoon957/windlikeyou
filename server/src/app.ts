@@ -13,6 +13,7 @@ import { createAuthorAssetsRouter } from './modules/assets/routes'
 import { createAuthRouter } from './modules/auth/routes'
 import { createAuthorRouter } from './modules/author/routes'
 import { createContentRouter } from './modules/content/routes'
+import { createHistoryRouter } from './modules/history/routes'
 import { createMigrationRouter } from './modules/migration/routes'
 import { createPlayersRouter } from './modules/players/routes'
 import { asyncRoute } from './utils/http'
@@ -72,6 +73,7 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
 
   game.use(createAuthRouter(deps))
   game.use(contentLimit, userReadLimit, createContentRouter(deps))
+  game.use('/history', contentLimit, userReadLimit, createHistoryRouter(deps))
   // 作者后台：角色守卫在各自 router 内（未登录 401、角色不符 403）
   game.use('/author/assets', createAuthorAssetsRouter(deps))
   game.use('/author', createAuthorRouter(deps))

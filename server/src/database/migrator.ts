@@ -10,6 +10,11 @@ export interface MigrationOutcome {
   skipped: string[]
 }
 
+export interface RollbackOutcome {
+  rolledBack: string
+  remaining: string[]
+}
+
 /** 迁移目录：优先 MIGRATIONS_DIR，其次工作目录下的 server/migrations，最后相对本文件 */
 export function resolveMigrationsDir(): string {
   const candidates = [
@@ -70,4 +75,49 @@ export async function runMigrations(db: Database, dir = resolveMigrationsDir()):
   }
 
   return outcome
+}
+
+/**
+ * 回滚迁移：只允许回滚最新的一个已应用迁移，执行 down/<版本>.down.sql 并删除版本记录。
+ * 与正向迁移共用同一把 advisory lock，避免并发迁移/回滚交错。
+ */
+export async function rollbackMigration(
+  db: Database,
+  version: string,
+  dir = resolveMigrationsDir(),
+): Promise<RollbackOutcome> {
+  const files = (await readdir(dir)).filter((f) => f.endsWith('.sql')).sort()
+  if (!files.includes(version)) throw new Error(`未知的迁移版本：${version}`)
+
+  const downName = `${version.replace(/\.sql$/, '')}.down.sql`
+  const downPath = path.join(dir, 'down', downName)
+
+  await db.query('SELECT pg_advisory_lock($1)', [MIGRATION_LOCK_KEY])
+  try {
+    const tableCheck = await db.query<{ present: string | null }>(
+      `SELECT to_regclass('schema_migrations') AS present`,
+    )
+    const applied = tableCheck.rows[0]?.present
+      ? (await db.query<{ version: string }>('SELECT version FROM schema_migrations ORDER BY version')).rows.map(
+          (r) => r.version,
+        )
+      : []
+
+    if (!applied.includes(version)) throw new Error(`迁移 ${version} 尚未应用，无法回滚`)
+    const latest = applied[applied.length - 1]
+    if (latest !== version) {
+      throw new Error(`只能回滚最新的已应用迁移（当前最新：${latest}），无法回滚 ${version}`)
+    }
+    if (!existsSync(downPath)) throw new Error(`迁移 ${version} 缺少回滚脚本 down/${downName}`)
+    const downSql = await readFile(downPath, 'utf8')
+
+    await db.withTransaction(async (tx) => {
+      await tx.exec(downSql)
+      await tx.query('DELETE FROM schema_migrations WHERE version = $1', [version])
+    })
+
+    return { rolledBack: version, remaining: applied.filter((v) => v !== version) }
+  } finally {
+    await db.query('SELECT pg_advisory_unlock($1)', [MIGRATION_LOCK_KEY])
+  }
 }

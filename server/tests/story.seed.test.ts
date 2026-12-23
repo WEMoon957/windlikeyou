@@ -280,4 +280,27 @@ describe('真实种子', () => {
     expect(result.chapterCompleted).toBe(true)
     expect(result.ending?.id).toBe('end-night-luofeng')
   }, 120_000)
+
+  it('历史大事件：匿名可读取已发布的首条事件「芈琳娜乔迁新皇宫」', async () => {
+    const c = createClient(ctx)
+    const list = await c.request('GET', '/api/game/history/events', { anonymous: true })
+    expect(list.status).toBe(200)
+    const summary = list.body.find((e: { id: string }) => e.id === 'milinna-palace-move')
+    expect(summary).toMatchObject({
+      id: 'milinna-palace-move',
+      title: '芈琳娜乔迁新皇宫',
+      eventDate: '2026-12-23',
+      category: 'royal',
+      importance: 'national_major',
+      status: 'published',
+      eventStatus: 'occurred',
+      relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }],
+    })
+
+    const detail = await c.request('GET', '/api/game/history/events/milinna-palace-move', { anonymous: true })
+    expect(detail.status).toBe(200)
+    expect(detail.body.title).toBe('芈琳娜乔迁新皇宫')
+    expect(detail.body.historicalSignificance).toContain('重要见证')
+    expect(detail.body.relatedEvents).toEqual([])
+  })
 })
