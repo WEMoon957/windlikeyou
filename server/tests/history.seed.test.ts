@@ -26,9 +26,13 @@ const eventRow = async () =>
       created_at: string
       updated_at: string
       related_characters: { id: string; name: string }[]
+      image: string | null
+      image_alt: string | null
+      image_caption: string | null
     }>(
       `SELECT id, code, title, to_char(event_date, 'YYYY-MM-DD') AS event_date,
               category, importance, status, event_status, related_characters,
+              image, image_alt, image_caption,
               to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS created_at,
               to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
        FROM historical_events WHERE code = $1`,
@@ -61,7 +65,9 @@ describe('历史大事件真实种子', () => {
       status: 'published',
       eventStatus: 'occurred',
       relatedEventIds: [],
+      image: 'images/history/milinna-palace-move.webp',
     })
+    expect(first?.imageAlt?.trim().length).toBeGreaterThan(0)
     expect(first?.summary).toContain('正式乔迁新皇宫')
     expect(first?.historicalSignificance).toContain('重要见证')
   })
@@ -83,9 +89,12 @@ describe('历史大事件真实种子', () => {
       status: 'published',
       event_status: 'occurred',
       related_characters: [{ id: 'mi-linna', name: '芈琳娜' }],
+      image: 'images/history/milinna-palace-move.webp',
+      image_caption: '乔迁新皇宫 · 宫名、规制与仪程史册未载，画面据已知形象绘制，不作实指',
       created_at: '2026-12-23T00:00:00.000Z',
       updated_at: '2026-12-23T00:00:00.000Z',
     })
+    expect(row.image_alt?.trim().length).toBeGreaterThan(0)
     expect(row.id).toMatch(/^[0-9a-f-]{36}$/)
   })
 
@@ -130,5 +139,39 @@ describe('历史大事件真实种子', () => {
     await expect(db.withTransaction((tx) => seedContent(tx, bad))).rejects.toThrow(/YYYY-MM-DD/)
     const all = await db.query<{ count: number }>('SELECT count(*)::int AS count FROM historical_events')
     expect(all.rows[0].count).toBe(1)
+  })
+
+  it('有插画却缺少替代文本时被拒绝并整体回滚', async () => {
+    const before = await eventRow()
+    const bad: SeedContent = {
+      ...content,
+      historicalEvents: (content.historicalEvents ?? []).map((e) =>
+        e.id === FIRST_ID ? { ...e, title: '不应落库的标题', imageAlt: '' } : e,
+      ),
+    }
+    await expect(db.withTransaction((tx) => seedContent(tx, bad))).rejects.toThrow(
+      '历史事件 milinna-palace-move 有插画但缺少替代文本 imageAlt',
+    )
+    const after = await eventRow()
+    expect(after.title).toBe(before.title)
+    expect(after.image).toBe(before.image)
+  })
+
+  it('没有插画却填写题注时被拒绝并整体回滚', async () => {
+    const before = await eventRow()
+    const bad: SeedContent = {
+      ...content,
+      historicalEvents: (content.historicalEvents ?? []).map((e) =>
+        e.id === FIRST_ID
+          ? { ...e, title: '不应落库的标题', image: undefined, imageAlt: undefined, imageCaption: '无图题注' }
+          : e,
+      ),
+    }
+    await expect(db.withTransaction((tx) => seedContent(tx, bad))).rejects.toThrow(
+      '历史事件 milinna-palace-move 没有插画却填写了 imageAlt 或 imageCaption',
+    )
+    const after = await eventRow()
+    expect(after.title).toBe(before.title)
+    expect(after.image_caption).toBe(before.image_caption)
   })
 })

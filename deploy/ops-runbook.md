@@ -39,7 +39,7 @@
 
 1. 采购数据库与邮件服务，拿到连接串与令牌。
 2. 在平台运行时环境注入 `deploy/env.example` 中的全部变量（`PORT=8000` 与 `runtime.port` 一致）。
-3. 在**授权后**对生产库执行一次 `npm run server:migrate`（只建表，不含业务数据），再执行 `npm run server:seed`（导入已发布内容，含首条历史大事件 `milinna-palace-move`；内容来源与前端一致）。迁移与种子**不在 `build.sh` 中执行**。迁移 0003（历史大事件）如需撤回，只允许回滚最新一个已应用迁移：`npm run server:rollback`（或 `-- --version 0003_historical_events.sql`），回滚会删除 `historical_events` 表，执行前必须先备份。
+3. 在**授权后**对生产库执行一次 `npm run server:migrate`（只建表，不含业务数据），再执行 `npm run server:seed`（导入已发布内容，含首条历史大事件 `milinna-palace-move`；内容来源与前端一致）。迁移与种子**不在 `build.sh` 中执行**。历史大事件的迁移如需撤回，只允许回滚最新一个已应用迁移：`npm run server:rollback`：先撤 0004（`-- --version 0004_historical_event_media.sql`，只删插画三列），再撤 0003（`-- --version 0003_historical_events.sql`，会删除 `historical_events` 表），执行前必须先备份。
 4. 准备临时源码目录（含 `deploy/build.sh`、`deploy/run.sh`、`package.json`、`package-lock.json`、`src/`、`server/`、`public/`、`index.html`、配置文件），排除 `node_modules`、`dist`、`build`、`.env`、测试产物与凭据。
 5. 创建 FunctionWeb 部署（`deployments create --type function-web`），等待终态；失败时按平台错误码处理，不重试未改动的源码。
 6. 冒烟：`GET /health` 返回 `{"status":"ok"}`；`GET /` 返回首页；`GET /api/health` 返回 `db: ok`；`POST /api/game/session` 签发 HttpOnly Cookie；`GET /api/game/chapters` 只返回已发布章节。

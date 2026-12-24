@@ -33,6 +33,8 @@ describe('历史大事件读取', () => {
         'category',
         'importance',
         'summary',
+        'image',
+        'imageAlt',
         'relatedCharacters',
         'status',
         'eventStatus',
@@ -46,6 +48,8 @@ describe('历史大事件读取', () => {
       category: 'royal',
       importance: 'national_major',
       summary: '新皇宫落成摘要',
+      image: 'images/history/evt-palace.webp',
+      imageAlt: '新皇宫落成插画',
       relatedCharacters: [{ id: 'char-a', name: '甲' }],
       status: 'published',
       eventStatus: 'occurred',
@@ -53,6 +57,10 @@ describe('历史大事件读取', () => {
     })
     expect(first).not.toHaveProperty('content')
     expect(first).not.toHaveProperty('historicalSignificance')
+    // 题注只在详情里；无图条目不带任何插画键
+    expect(first).not.toHaveProperty('imageCaption')
+    expect(res.body[1]).not.toHaveProperty('image')
+    expect(res.body[1]).not.toHaveProperty('imageAlt')
     for (const item of res.body) {
       expect(item.eventDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
       expect(item.updatedAt).toMatch(ISO)
@@ -71,6 +79,9 @@ describe('历史大事件读取', () => {
       summary: '新皇宫落成摘要',
       content: '新皇宫落成正文',
       historicalSignificance: '新皇宫落成历史意义',
+      image: 'images/history/evt-palace.webp',
+      imageAlt: '新皇宫落成插画',
+      imageCaption: '插画题注',
       relatedCharacters: [{ id: 'char-a', name: '甲' }],
       status: 'published',
       eventStatus: 'occurred',
@@ -100,6 +111,14 @@ describe('历史大事件读取', () => {
     expect(res.text).not.toContain('未发布的草稿事件')
     expect(res.text).not.toContain('未发布的草稿事件摘要')
     expect(res.text).not.toContain('未发布的草稿事件正文')
+  })
+
+  it('无图条目的详情不带任何插画键', async () => {
+    const res = await client().request('GET', '/api/game/history/events/evt-old', { anonymous: true })
+    expect(res.status).toBe(200)
+    expect(res.body).not.toHaveProperty('image')
+    expect(res.body).not.toHaveProperty('imageAlt')
+    expect(res.body).not.toHaveProperty('imageCaption')
   })
 
   it('草稿与不存在的事件一律 404，响应体完全一致', async () => {

@@ -3,7 +3,7 @@
  * 剧情节点只引用 assetId，路径由注册表解析——一旦三者错位就会变成破图。
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join, relative, resolve } from 'node:path'
+import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import manifestJson from '../assets/manifest.json'
 import { findMissingAssets, getPlayableAsset, listAssets } from '../assets/registry'
@@ -71,8 +71,10 @@ describe('资产引用', () => {
     expect(findMissingAssets([...referenced])).toEqual([])
   })
 
-  it('站点图片路径都指向真实文件', () => {
-    const files = walk(join(ROOT, 'src')).filter((f) => /\.(ts|tsx)$/.test(f))
+  it('站点图片路径都指向真实文件（测试夹具里的假路径不算站点引用）', () => {
+    const files = walk(join(ROOT, 'src')).filter(
+      (f) => /\.(ts|tsx)$/.test(f) && !f.split(sep).includes('__tests__'),
+    )
     const broken: string[] = []
     for (const f of files) {
       const text = readFileSync(f, 'utf8')

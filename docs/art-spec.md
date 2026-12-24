@@ -133,8 +133,16 @@ public/game-assets/
 新增资产前请先核对 `find dist -type f | wc -l`。
 
 **余量提醒**：站点配图（`public/images/`）与剧情资产分开计数，但都进同一个静态产物。
-接入节气活动页后产物为 **97 / 99 个文件**（新增 `public/images/events/dongzhi-hero.svg`），只剩 2 个名额。
-再新增任何静态文件前必须重新核对；活动页配图按「一节日一图」控制，不要为同一节日堆多张。
+接入节气活动页后产物为 97 / 99 个文件（新增 `public/images/events/dongzhi-hero.svg`）；
+接入历史大事件卷首插画后为 **98 / 99 个文件**（新增 `public/images/history/milinna-palace-move.webp`），只剩 1 个名额。
+再新增任何静态文件前必须重新核对；活动页配图按「一节日一图」控制，历史插画按「一事件一图」控制。
+
+### 9.2 历史大事件插画（站点页面）
+
+- 一事件一图，放在 `public/images/history/<事件 id>.webp`：1920×1080、不透明底、webp（质量 82），与站点既有 AI 图（`public/images/`）同一套国风写实画面；人物以 `public/images/characters/*.webp` 已确认形象为参考重绘。
+- 画面与正文遵守同一条内容边界：未载设定（宫名、规制、仪程等）不画成定论，不出现匾额文字；需要说明的写进该事件的 `imageCaption`。
+- 同一张图三处复用：详情页卷首图（裱画式画框 + 题注）、时间轴缩略图、今日大事件头图。无图条目三处都不显示。
+- 页面装饰（回纹角花、时间轴节点、空状态卷轴）是 `src/history/HistoryArt.tsx` 里内联的手写 SVG，不落静态文件、不占名额。
 
 ## 10. 既有 AI 图登记
 

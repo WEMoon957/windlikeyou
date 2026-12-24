@@ -110,9 +110,11 @@ docs/               API 契约、美术规范、数据库选型
 | 位置 | 作用 |
 | --- | --- |
 | `src/data/historicalEvents.ts` | 唯一内容来源：local 模式直接读取，服务端种子也从这里加载 |
-| `src/history/` | 模型（`types.ts`）、门类与级别目录（`catalog.ts`）、日期/排序/筛选/今日判定纯函数（`date.ts` / `selectors.ts`）、`local` / `http` 数据接口与 hooks |
+| `src/history/` | 模型（`types.ts`）、门类与级别目录（`catalog.ts`）、日期/排序/筛选/今日判定纯函数（`date.ts` / `selectors.ts`）、`local` / `http` 数据接口与 hooks、手写 SVG 页面美术（`HistoryArt.tsx`） |
 | `src/pages/History.tsx` / `HistoryDetail.tsx` | 首页（今日大事件、编年时间轴、纪年与门类筛选）与档案详情页 |
+| `public/images/history/` | 历史事件卷首插画（一事件一图，1920×1080 webp；见 art-spec §9.2） |
 | `server/migrations/0003_historical_events.sql` | `historical_events` 表；`down/0003_historical_events.down.sql` 为回滚脚本 |
+| `server/migrations/0004_historical_event_media.sql` | 卷首插画三列 `image` / `image_alt` / `image_caption` 与「有图必有替代文本」约束；`down/0004_historical_event_media.down.sql` 为回滚脚本 |
 | `server/src/modules/history/` | 公开只读接口：`GET /api/game/history/events`、`GET /api/game/history/events/:id` |
 
 规则要点：
@@ -121,7 +123,8 @@ docs/               API 契约、美术规范、数据库选型
 - **发布隔离**：`status` 只有 `draft` / `published`，公开接口与 local 适配器都只返回 `published`；草稿详情与不存在的条目统一 404；本次不提供写接口，前端不持有后台权限。`eventStatus`（如 `occurred`「已发生」）另行记录事件本身的状态。
 - **数据驱动**：八个门类（皇室大事 / 国家大事 / 人物纪事 / 庆典仪式 / 战争与和平 / 外交事件 / 文化事件 / 世界纪事）与事件级别定义在 `src/history/catalog.ts`，数据库不设分类枚举约束，新增门类只需加一项。
 - **首条事件初始化**：`npm run server:seed` 按 `id` 幂等 upsert `milinna-palace-move`；重复执行不会产生重复行，也不改动 `created_at`。
-- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移，回滚 0003 会删除 `historical_events` 表，执行前请先备份。
+- **卷首插画**：每条事件一张图，`image` 写站内相对路径、`imageAlt` 必填、`imageCaption` 可选。详情页作卷首图，时间轴作缩略图，今日大事件作头图，三处共用同一张；无图条目三处都不显示。画面与正文遵守同一条规矩——未载设定不画成定论，需要说明的写进题注。页面装饰（角花、时间轴节点、空状态卷轴）是 `src/history/HistoryArt.tsx` 里内联的手写 SVG，不占静态文件名额。
+- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移；回滚 0004 只撤插画三列，回滚 0003 会删除 `historical_events` 表，执行前请先备份。
 
 ## 数据一致性约定
 

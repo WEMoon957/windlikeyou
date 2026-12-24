@@ -164,11 +164,26 @@ describe('公开列表与摘要', () => {
     expect('relatedEventIds' in summary).toBe(false)
     expect('historicalSignificance' in summary).toBe(false)
     expect('createdAt' in summary).toBe(false)
+    expect('image' in summary).toBe(false)
 
     // 修改摘要里的数组 / 人物对象不影响原档案
     summary.relatedCharacters.push({ id: 'ghost', name: '幽灵' })
     summary.relatedCharacters[0].name = '被改名'
     expect(source.relatedCharacters).toEqual([{ id: 'mi-linna', name: '芈琳娜' }])
+  })
+
+  it('toEventSummary 只在图与替代文本齐全时带上插画字段，题注留给详情', () => {
+    const withImage = toEventSummary(
+      makeEvent({ id: 'art', image: 'images/history/art.webp', imageAlt: '插画描述', imageCaption: '题注' }),
+    )
+    expect(withImage.image).toBe('images/history/art.webp')
+    expect(withImage.imageAlt).toBe('插画描述')
+    expect('imageCaption' in withImage).toBe(false)
+
+    // 有图无替代文本：信息不完整，不随摘要下发
+    const noAlt = toEventSummary(makeEvent({ id: 'no-alt', image: 'images/history/art.webp' }))
+    expect('image' in noAlt).toBe(false)
+    expect('imageAlt' in noAlt).toBe(false)
   })
 })
 
@@ -385,12 +400,26 @@ describe('真实档案完整性', () => {
     expect(first.category).toBe('royal')
     expect(first.importance).toBe('national_major')
     expect(first.relatedCharacters).toEqual([{ id: 'mi-linna', name: '芈琳娜' }])
+    expect(first.image).toBe('images/history/milinna-palace-move.webp')
     expect(first.status).toBe('published')
     expect(first.eventStatus).toBe('occurred')
     expect(first.summary).toContain('芈琳娜正式乔迁新皇宫')
     expect(first.summary).toContain('新的居所与皇室活动中心')
     expect(first.historicalSignificance).toContain('枫国皇室历史中的重要节点')
     expect(first.historicalSignificance).toContain('重要见证')
+  })
+
+  it('插画字段：有图必有替代文本，且为站内相对路径；无图不得残留题注', () => {
+    for (const event of historicalEvents) {
+      if (!event.image) {
+        expect(event.imageAlt, `${event.id} 无图却带替代文本`).toBeUndefined()
+        expect(event.imageCaption, `${event.id} 无图却带题注`).toBeUndefined()
+        continue
+      }
+      expect(event.image.startsWith('/'), `${event.id} 的插画应为相对路径`).toBe(false)
+      expect(/^https?:/i.test(event.image), `${event.id} 的插画不得是外链`).toBe(false)
+      expect(event.imageAlt?.trim().length, `${event.id} 的插画缺少替代文本`).toBeGreaterThan(0)
+    }
   })
 
   it('今日大事件在 2026-12-23 命中该条，12-24 起为空', () => {

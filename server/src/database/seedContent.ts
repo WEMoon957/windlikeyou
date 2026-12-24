@@ -169,6 +169,12 @@ export interface SeedHistoricalEvent {
   summary: string
   content: string
   historicalSignificance: string
+  /** 卷首插画：相对站点根目录的图片路径；缺省表示无图 */
+  image?: string
+  /** 插画替代文本：有图时必填 */
+  imageAlt?: string
+  /** 插画题注（可选） */
+  imageCaption?: string
   relatedCharacters: SeedHistoricalEventCharacter[]
   relatedEventIds: string[]
   status: 'draft' | 'published'
@@ -454,7 +460,7 @@ function isValidEventDate(value: string): boolean {
 
 /**
  * 历史大事件：按 code 幂等 upsert。
- * - 字段与软删除标记均无变化时不触发 UPDATE，行 id / created_at / updated_at 保持不变；
+ * - 字段（含卷首插画 image / imageAlt / imageCaption）与软删除标记均无变化时不触发 UPDATE，行 id / created_at / updated_at 保持不变；
  * - 被软删除的条目重新种子时恢复 deleted_at = NULL 并刷新 updated_at。
  */
 async function seedHistoricalEvents(
@@ -473,12 +479,25 @@ async function seedHistoricalEvents(
       }
     }
 
+    // 插画：空串按无图处理；有图必有替代文本，无图不得残留题注（与 0004 的 CHECK 约束一致）
+    const image = event.image?.trim() || null
+    const imageAlt = event.imageAlt?.trim() || null
+    const imageCaption = event.imageCaption?.trim() || null
+    if (image && !imageAlt) {
+      throw new Error(`历史事件 ${event.id} 有插画但缺少替代文本 imageAlt`)
+    }
+    if (!image && (imageAlt || imageCaption)) {
+      throw new Error(`历史事件 ${event.id} 没有插画却填写了 imageAlt 或 imageCaption`)
+    }
+
     await tx.query(
       `INSERT INTO historical_events
          (code, title, event_date, category, importance, summary, content, historical_significance,
-          related_characters, related_event_ids, event_status, status, created_at, updated_at)
+          related_characters, related_event_ids, event_status, status, created_at, updated_at,
+          image, image_alt, image_caption)
        VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9::jsonb,$10::text[],$11,$12,
-               coalesce($13::timestamptz, now()), coalesce($14::timestamptz, $13::timestamptz, now()))
+               coalesce($13::timestamptz, now()), coalesce($14::timestamptz, $13::timestamptz, now()),
+               $15,$16,$17)
        ON CONFLICT (code) DO UPDATE SET
          title = EXCLUDED.title, event_date = EXCLUDED.event_date, category = EXCLUDED.category,
          importance = EXCLUDED.importance, summary = EXCLUDED.summary, content = EXCLUDED.content,
@@ -486,6 +505,7 @@ async function seedHistoricalEvents(
          related_characters = EXCLUDED.related_characters,
          related_event_ids = EXCLUDED.related_event_ids,
          event_status = EXCLUDED.event_status, status = EXCLUDED.status,
+         image = EXCLUDED.image, image_alt = EXCLUDED.image_alt, image_caption = EXCLUDED.image_caption,
          deleted_at = NULL, updated_at = now()
        WHERE historical_events.deleted_at IS NOT NULL
           OR historical_events.title IS DISTINCT FROM EXCLUDED.title
@@ -498,7 +518,10 @@ async function seedHistoricalEvents(
           OR historical_events.related_characters IS DISTINCT FROM EXCLUDED.related_characters
           OR historical_events.related_event_ids IS DISTINCT FROM EXCLUDED.related_event_ids
           OR historical_events.event_status IS DISTINCT FROM EXCLUDED.event_status
-          OR historical_events.status IS DISTINCT FROM EXCLUDED.status`,
+          OR historical_events.status IS DISTINCT FROM EXCLUDED.status
+          OR historical_events.image IS DISTINCT FROM EXCLUDED.image
+          OR historical_events.image_alt IS DISTINCT FROM EXCLUDED.image_alt
+          OR historical_events.image_caption IS DISTINCT FROM EXCLUDED.image_caption`,
       [
         event.id,
         event.title,
@@ -514,6 +537,9 @@ async function seedHistoricalEvents(
         event.status,
         event.createdAt ?? null,
         event.updatedAt ?? null,
+        image,
+        imageAlt,
+        imageCaption,
       ],
     )
   }

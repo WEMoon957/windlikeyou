@@ -44,6 +44,9 @@ describe('local API', () => {
     importance: 'national_major',
     relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }],
     relatedEventIds: ['old-pub', 'draft-only', 'ghost', 'new-pub'],
+    image: 'images/history/new-pub.webp',
+    imageAlt: '新事件插画',
+    imageCaption: '新事件题注',
   })
   const oldPub = makeEvent({ id: 'old-pub', title: '旧事件', eventDate: '2025-05-01', category: 'war_peace' })
   const midPub = makeEvent({ id: 'mid-pub', title: '中事件', eventDate: '2026-03-01', category: 'culture' })
@@ -66,6 +69,12 @@ describe('local API', () => {
       expect(item.title).toBeTruthy()
       expect(typeof item.summary).toBe('string')
     }
+    // 插画：有图才带 image / imageAlt，题注只出现在详情里
+    expect(list[0].image).toBe('images/history/new-pub.webp')
+    expect(list[0].imageAlt).toBe('新事件插画')
+    expect('imageCaption' in list[0]).toBe(false)
+    expect('image' in list[1]).toBe(false)
+    expect('imageAlt' in list[1]).toBe(false)
     expect(await createLocalHistoryApi({ source: [] }).listEvents()).toEqual([])
   })
 
@@ -86,6 +95,9 @@ describe('local API', () => {
     expect(detail?.historicalSignificance).toBe('意义 new-pub')
     expect(detail?.createdAt).toBe('2026-01-01T00:00:00.000Z')
     expect(detail?.relatedCharacters).toEqual([{ id: 'mi-linna', name: '芈琳娜' }])
+    expect(detail?.image).toBe('images/history/new-pub.webp')
+    expect(detail?.imageAlt).toBe('新事件插画')
+    expect(detail?.imageCaption).toBe('新事件题注')
     // 关联 id 与 relatedEvents 一致：草稿 draft-only、不存在 ghost、自身 new-pub 均被过滤
     expect(detail?.relatedEventIds).toEqual(['old-pub'])
     expect(detail?.relatedEvents).toEqual([

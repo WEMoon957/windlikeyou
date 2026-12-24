@@ -40,6 +40,8 @@ export function toEventSummary(event: HistoricalEvent): HistoricalEventSummary {
     category: event.category,
     importance: event.importance,
     summary: event.summary,
+    // 有图必有替代文本：两者齐全才随摘要下发，与服务端 DTO 的省略规则一致
+    ...(event.image && event.imageAlt ? { image: event.image, imageAlt: event.imageAlt } : {}),
     relatedCharacters: event.relatedCharacters.map((c) => ({ ...c })),
     status: event.status,
     eventStatus: event.eventStatus,

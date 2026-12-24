@@ -32,6 +32,12 @@ export interface HistoricalEvent {
   /** 完整事件描述，段落之间以换行分隔 */
   content: string
   historicalSignificance: string
+  /** 卷首插画：相对站点根目录的图片路径（如 images/history/xxx.webp）；缺省表示该条目无图 */
+  image?: string
+  /** 插画替代文本：有图时必填，供读屏与图片加载失败时使用 */
+  imageAlt?: string
+  /** 插画题注（可选）：说明画面与史册记载的关系 */
+  imageCaption?: string
   relatedCharacters: HistoricalEventCharacter[]
   /** 相关事件 id；公开读取时只解析已发布且存在的条目 */
   relatedEventIds: string[]
@@ -49,6 +55,9 @@ export interface HistoricalEventSummary {
   category: string
   importance: string
   summary: string
+  /** 卷首插画（与完整档案同字段）；无图时两字段都不出现 */
+  image?: string
+  imageAlt?: string
   relatedCharacters: HistoricalEventCharacter[]
   status: HistoricalEventStatus
   eventStatus: HistoricalEventPhase

@@ -18,6 +18,9 @@ export interface HistoricalEventSummaryDto {
   category: string
   importance: string
   summary: string
+  /** 卷首插画：相对站点根目录的路径；无图时两字段都不出现 */
+  image?: string
+  imageAlt?: string
   relatedCharacters: HistoricalEventCharacterDto[]
   status: HistoricalEventStatus
   eventStatus: HistoricalEventPhase
@@ -36,6 +39,8 @@ export interface RelatedHistoricalEventDto {
 export interface HistoricalEventDetailDto extends HistoricalEventSummaryDto {
   content: string
   historicalSignificance: string
+  /** 插画题注：有图且填写了题注时才出现 */
+  imageCaption?: string
   relatedEventIds: string[]
   createdAt: string
   relatedEvents: RelatedHistoricalEventDto[]
@@ -48,6 +53,8 @@ interface SummaryRow {
   category: string
   importance: string
   summary: string
+  image: string | null
+  image_alt: string | null
   related_characters: unknown
   status: HistoricalEventStatus
   event_status: HistoricalEventPhase
@@ -57,9 +64,14 @@ interface SummaryRow {
 interface DetailRow extends SummaryRow {
   content: string
   historical_significance: string
+  image_caption: string | null
   related_event_ids: unknown
   created_at: string
 }
+
+/** 插画字段：有图才下发（数据库约束保证此时必有替代文本），无图时省略键 */
+const imageFields = (row: { image: string | null; image_alt: string | null }) =>
+  row.image ? { image: row.image, imageAlt: row.image_alt ?? '' } : {}
 
 interface RelatedRow {
   code: string
@@ -87,7 +99,7 @@ const toRelatedCharacters = (value: unknown): HistoricalEventCharacterDto[] => {
 export async function listHistoricalEvents(db: Queryable): Promise<HistoricalEventSummaryDto[]> {
   const { rows } = await db.query<SummaryRow>(
     `SELECT he.code, he.title, to_char(he.event_date, 'YYYY-MM-DD') AS event_date,
-            he.category, he.importance, he.summary, he.related_characters,
+            he.category, he.importance, he.summary, he.image, he.image_alt, he.related_characters,
             he.status, he.event_status,
             to_char(he.updated_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS updated_at
      FROM historical_events he
@@ -101,6 +113,7 @@ export async function listHistoricalEvents(db: Queryable): Promise<HistoricalEve
     category: r.category,
     importance: r.importance,
     summary: r.summary,
+    ...imageFields(r),
     relatedCharacters: toRelatedCharacters(r.related_characters),
     status: r.status,
     eventStatus: r.event_status,
@@ -113,6 +126,7 @@ export async function getHistoricalEvent(db: Queryable, id: string): Promise<His
   const { rows } = await db.query<DetailRow>(
     `SELECT he.code, he.title, to_char(he.event_date, 'YYYY-MM-DD') AS event_date,
             he.category, he.importance, he.summary, he.content, he.historical_significance,
+            he.image, he.image_alt, he.image_caption,
             he.related_characters, he.related_event_ids, he.status, he.event_status,
             to_char(he.created_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS created_at,
             to_char(he.updated_at AT TIME ZONE 'UTC', ${ISO_UTC}) AS updated_at
@@ -169,6 +183,8 @@ export async function getHistoricalEvent(db: Queryable, id: string): Promise<His
     summary: row.summary,
     content: row.content,
     historicalSignificance: row.historical_significance,
+    ...imageFields(row),
+    ...(row.image_caption ? { imageCaption: row.image_caption } : {}),
     relatedCharacters: toRelatedCharacters(row.related_characters),
     // 只回传已发布且可解析的关联 id：草稿、缺失与自引用不随详情泄露
     relatedEventIds: relatedEvents.map((related) => related.id),

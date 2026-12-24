@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { asset } from '../lib/asset'
 import {
   historyCategoryLabel,
   historyImportanceLabel,
@@ -7,6 +8,7 @@ import {
 } from '../history/catalog'
 import { eventYearOf, formatEventDate, formatEventMonthDay } from '../history/date'
 import { HistoryCharacterLink } from '../history/HistoryCharacterLink'
+import { HistoryEmptyArt, TimelineNode } from '../history/HistoryArt'
 import { useHistoricalEvents } from '../history/hooks'
 import {
   categoryOptions,
@@ -76,6 +78,13 @@ function TodaySection({ events }: { events: HistoricalEventSummary[] }) {
       <span className="today-corner today-corner-bl" aria-hidden="true" />
       <span className="today-corner today-corner-br" aria-hidden="true" />
 
+      {/* 有卷首插画时铺成头图：出血到卡片上沿，底部渐隐进宫廷底色 */}
+      {primary?.image && (
+        <figure className="today-figure">
+          <img src={asset(primary.image)} alt={primary.imageAlt ?? primary.title} />
+        </figure>
+      )}
+
       <p className="today-kicker">今日大事件</p>
       <span className="today-seal" aria-hidden="true">
         史册
@@ -122,6 +131,7 @@ function TodaySection({ events }: { events: HistoricalEventSummary[] }) {
         </>
       ) : (
         <>
+          <HistoryEmptyArt />
           <h2 className="today-empty-title" id="today-heading">
             今日无大事记入史册
           </h2>
@@ -279,42 +289,57 @@ function Archive({ events }: { events: HistoricalEventSummary[] }) {
 function TimelineItem({ event }: { event: HistoricalEventSummary }) {
   const year = eventYearOf(event.eventDate)
   return (
-    <li className="timeline-item">
+    <li className={`timeline-item${event.image ? ' has-image' : ''}`}>
+      <TimelineNode />
       <time className="timeline-date" dateTime={event.eventDate}>
         <span className="timeline-year">{year ?? '—'}</span>
         <span className="timeline-md">{formatEventMonthDay(event.eventDate)}</span>
       </time>
 
       <div className="timeline-body">
-        <p className="timeline-meta">
-          <span className="timeline-cat">{historyCategoryLabel(event.category)}</span>
-          <span className="history-tag is-importance">
-            {historyImportanceLabel(event.importance)}
-          </span>
-          <span className="history-tag">{historyPhaseLabel(event.eventStatus)}</span>
-        </p>
-        <h3 className="timeline-title">
-          <Link to={`/history/${event.id}`}>{event.title}</Link>
-        </h3>
-        <p className="timeline-summary">{joinParagraphs(event.summary)}</p>
-        {event.relatedCharacters.length > 0 && (
-          <p className="timeline-chars">
-            关联人物：
-            {event.relatedCharacters.map((c, i) => (
-              <span key={c.id}>
-                {i > 0 ? '、' : ''}
-                <HistoryCharacterLink character={c} />
-              </span>
-            ))}
+        <div className="timeline-main">
+          <p className="timeline-meta">
+            <span className="timeline-cat">{historyCategoryLabel(event.category)}</span>
+            <span className="history-tag is-importance">
+              {historyImportanceLabel(event.importance)}
+            </span>
+            <span className="history-tag">{historyPhaseLabel(event.eventStatus)}</span>
           </p>
+          <h3 className="timeline-title">
+            <Link to={`/history/${event.id}`}>{event.title}</Link>
+          </h3>
+          <p className="timeline-summary">{joinParagraphs(event.summary)}</p>
+          {event.relatedCharacters.length > 0 && (
+            <p className="timeline-chars">
+              关联人物：
+              {event.relatedCharacters.map((c, i) => (
+                <span key={c.id}>
+                  {i > 0 ? '、' : ''}
+                  <HistoryCharacterLink character={c} />
+                </span>
+              ))}
+            </p>
+          )}
+          <Link
+            className="timeline-more"
+            to={`/history/${event.id}`}
+            aria-label={`查看详情：${event.title}`}
+          >
+            查看详情 <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+
+        {/* 缩略图只是标题链接的视觉补充：不进 Tab 顺序、不读屏，避免重复入口 */}
+        {event.image && (
+          <Link
+            className="timeline-thumb"
+            to={`/history/${event.id}`}
+            tabIndex={-1}
+            aria-hidden="true"
+          >
+            <img src={asset(event.image)} alt="" loading="lazy" />
+          </Link>
         )}
-        <Link
-          className="timeline-more"
-          to={`/history/${event.id}`}
-          aria-label={`查看详情：${event.title}`}
-        >
-          查看详情 <span aria-hidden="true">→</span>
-        </Link>
       </div>
     </li>
   )

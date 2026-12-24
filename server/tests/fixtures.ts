@@ -56,13 +56,15 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
     status: 'draft' | 'published',
     relatedCharacters: { id: string; name: string }[] = [],
     relatedEventIds: string[] = [],
+    image: { src: string; alt: string; caption?: string } | null = null,
   ) =>
     tx.query(
       `INSERT INTO historical_events
          (code, title, event_date, category, importance, summary, content, historical_significance,
-          related_characters, related_event_ids, event_status, status, created_at, updated_at)
+          related_characters, related_event_ids, event_status, status, created_at, updated_at,
+          image, image_alt, image_caption)
        VALUES ($1,$2,$3::date,$4,$5,$6,$7,$8,$9::jsonb,$10::text[],'occurred',$11,
-               '2026-12-23T00:00:00Z','2026-12-23T00:00:00Z')`,
+               '2026-12-23T00:00:00Z','2026-12-23T00:00:00Z',$12,$13,$14)`,
       [
         code,
         title,
@@ -75,6 +77,9 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
         JSON.stringify(relatedCharacters),
         relatedEventIds,
         status,
+        image?.src ?? null,
+        image?.alt ?? null,
+        image?.caption ?? null,
       ],
     )
 
@@ -89,6 +94,7 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
     'published',
     [{ id: 'char-a', name: '甲' }],
     ['evt-treaty', 'evt-draft', 'evt-old', 'evt-old', 'evt-missing', 'evt-palace'],
+    { src: 'images/history/evt-palace.webp', alt: '新皇宫落成插画', caption: '插画题注' },
   )
   await historicalEvent(
     'evt-draft',

@@ -175,7 +175,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 
 ## 8. 历史大事件接口（公开只读，v2.1 追加）
 
-迁移见 `server/migrations/0003_historical_events.sql`，回滚脚本 `server/migrations/down/0003_historical_events.down.sql`；`npm run server:rollback [-- --version 0003_historical_events.sql]` 只允许回滚最新一个已应用迁移。
+迁移见 `server/migrations/0003_historical_events.sql`（表）与 `server/migrations/0004_historical_event_media.sql`（卷首插画三列），回滚脚本在 `server/migrations/down/` 下同名 `.down.sql`；`npm run server:rollback [-- --version 0004_historical_event_media.sql]` 只允许回滚最新一个已应用迁移。
 
 表 `historical_events` 以 `code` 为对外稳定 id（即接口里的 `id`），`event_date` 为 `date`（无时区），接口一律以 `to_char(event_date, 'YYYY-MM-DD')` 的纯日期字符串返回，避免时区换算导致日期错位。软删除沿用 `deleted_at`。
 
@@ -192,14 +192,15 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 type HistoricalEventStatus = 'draft' | 'published'
 type HistoricalEventPhase = 'occurred' | 'ongoing' | 'upcoming'
 interface HistoricalEventCharacter { id: string; name: string }   // id 对应人物志，name 为入册快照
-interface HistoricalEventSummary { id; title; eventDate; category; importance; summary; relatedCharacters; status; eventStatus; updatedAt }
+interface HistoricalEventSummary { id; title; eventDate; category; importance; summary; image?; imageAlt?; relatedCharacters; status; eventStatus; updatedAt }
 interface RelatedHistoricalEvent { id; title; eventDate; category; importance }
 interface HistoricalEventDetail extends HistoricalEventSummary {
-  content; historicalSignificance; relatedEventIds; createdAt; relatedEvents: RelatedHistoricalEvent[]
+  content; historicalSignificance; imageCaption?; relatedEventIds; createdAt; relatedEvents: RelatedHistoricalEvent[]
 }
 ```
 
 - 分类与级别是数据驱动编码（`src/history/catalog.ts`：`royal` 皇室大事 / `national` 国家大事 / `personage` 人物纪事 / `ceremony` 庆典仪式 / `war_peace` 战争与和平 / `diplomacy` 外交事件 / `culture` 文化事件 / `world` 世界纪事；级别 `national_major` 国家级重大事件 / `national` / `court` / `record`）。数据库只存编码、不设枚举约束，新增门类无需迁移；中文标签由前端目录映射，未登记编码原样显示。
-- 首条事件：`milinna-palace-move`「芈琳娜乔迁新皇宫」，2026-12-23，`royal`，`national_major`，`relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }]`，`published`，`occurred`。
+- 卷首插画：`image` 是相对站点根目录的站内路径（不存外链），`imageAlt` 为替代文本，`imageCaption` 为题注（仅详情）。无图条目不带这三个键；有图时 `image` 与 `imageAlt` 必同时出现——数据库 CHECK 约束与种子校验都保证「有图必有替代文本，无图不得残留题注」。
+- 首条事件：`milinna-palace-move`「芈琳娜乔迁新皇宫」，2026-12-23，`royal`，`national_major`，`relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }]`，`published`，`occurred`，`image: 'images/history/milinna-palace-move.webp'`。
 - 种子幂等：`seedContent` 按 `code` upsert，仅在字段确有变化时更新 `updated_at`；重复执行不会新增行、不会改动 `created_at` 或行 id。
 - 前端 `HistoryApi`（`src/history/api/contract.ts`）：`listEvents()` / `getEvent(id)`。local 实现读取 `src/data/historicalEvents.ts` 并同样过滤 `draft`；http 实现请求上述只读端点。`VITE_HISTORY_API_MODE` 未设置时跟随 `VITE_GAME_API_MODE`，`VITE_HISTORY_API_BASE` 未设置时跟随 `VITE_GAME_API_BASE`。

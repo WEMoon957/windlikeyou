@@ -7,6 +7,7 @@ import {
 } from '../history/catalog'
 import { formatEventDate } from '../history/date'
 import { HistoryCharacterLink } from '../history/HistoryCharacterLink'
+import { HistoryFigure } from '../history/HistoryArt'
 import { useHistoricalEvent, useHistoricalEvents } from '../history/hooks'
 import { sortHistoricalEvents, splitParagraphs } from '../history/selectors'
 
@@ -88,6 +89,14 @@ export default function HistoryDetail() {
           {historyCategoryLabel(event.category)}
         </p>
       </header>
+
+      {event.image && (
+        <HistoryFigure
+          image={event.image}
+          alt={event.imageAlt ?? event.title}
+          caption={event.imageCaption}
+        />
+      )}
 
       <dl className="dossier-facts">
         <div className="dossier-fact">
