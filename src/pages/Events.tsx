@@ -193,14 +193,26 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
           </div>
 
           {todayDraw ? (
-            <div className="event-slip">
-              <span className="event-slip-mark" aria-hidden="true">
-                寒
-              </span>
-              <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
-              <p className="event-slip-verse">{todayDraw.verse}</p>
-              <p className="event-slip-wish">{todayDraw.wish}</p>
-            </div>
+            drawnToday ? (
+              <div className="event-slip">
+                <span className="event-slip-mark" aria-hidden="true">
+                  寒
+                </span>
+                <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
+                <p className="event-slip-verse">{todayDraw.verse}</p>
+                <p className="event-slip-wish">{todayDraw.wish}</p>
+              </div>
+            ) : (
+              // 抽签前不露签文与祝语：抽签的意义就在拆开的那一刻
+              <div className="event-slip is-sealed">
+                <span className="event-slip-mark" aria-hidden="true">
+                  寒
+                </span>
+                <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
+                <p className="event-slip-verse">签还没有拆</p>
+                <p className="event-slip-wish">抽一支，看看今天的消寒签写的是什么。</p>
+              </div>
+            )
           ) : null}
 
           <div className="event-actions">

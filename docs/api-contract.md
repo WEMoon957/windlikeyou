@@ -155,7 +155,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 
 ### 7.2 读取接口的字段扩展
 
-- `NodeView` 增加 `speakerName`、`entry`、`origin`、`visual`；`NodeChoice` 增加 `target`；
+- `NodeView` 增加 `speakerName`、`entry`、`origin`、`visual`、`endingId`（结局节点自身解锁的结局 id；推进时结局由 `ending` 事件给出，续玩直接落在结局节点时前端据此还原结局卡片）；`NodeChoice` 增加 `target`；
 - `ChapterSummary` 增加 `coverAssetId` 与 `unlocked`（章节解锁条件由服务端求值，无玩家上下文时为 `true`）；
 - `GET /api/game/assets`：只返回 `approved` / `published` 资产，字段与前端 `GameAsset` 一致。
 

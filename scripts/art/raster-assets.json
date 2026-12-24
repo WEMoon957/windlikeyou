@@ -138,5 +138,75 @@
     "assetId": "char-xiaoruyu-gentle-turn",
     "file": "characters/xiaoruyu/char-xiaoruyu-gentle-turn.webp",
     "version": 2
+  },
+  {
+    "assetId": "bg-tingyu-night",
+    "file": "backgrounds/bg-tingyu-night.webp",
+    "version": 1
+  },
+  {
+    "assetId": "bg-zhaixing-qinroom",
+    "file": "backgrounds/bg-zhaixing-qinroom.webp",
+    "version": 1
+  },
+  {
+    "assetId": "bg-luofeng-altar",
+    "file": "backgrounds/bg-luofeng-altar.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ill-qin-unveil",
+    "file": "illustrations/ill-qin-unveil.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ill-xuanxiao-vision",
+    "file": "illustrations/ill-xuanxiao-vision.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ill-ruokui-string",
+    "file": "illustrations/ill-ruokui-string.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ill-stone-gate-open",
+    "file": "illustrations/ill-stone-gate-open.webp",
+    "version": 1
+  },
+  {
+    "assetId": "char-xuanxiao-human-calm-front",
+    "file": "characters/xuanxiao-human/char-xuanxiao-human-calm-front.webp",
+    "version": 1
+  },
+  {
+    "assetId": "char-xuanxiao-human-alert-front",
+    "file": "characters/xuanxiao-human/char-xuanxiao-human-alert-front.webp",
+    "version": 1
+  },
+  {
+    "assetId": "char-xuanxiao-human-alert-turn",
+    "file": "characters/xuanxiao-human/char-xuanxiao-human-alert-turn.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ending-qin-echo",
+    "file": "endings/ending-qin-echo.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ending-gate-opens",
+    "file": "endings/ending-gate-opens.webp",
+    "version": 1
+  },
+  {
+    "assetId": "ending-sealed-terrace",
+    "file": "endings/ending-sealed-terrace.webp",
+    "version": 1
+  },
+  {
+    "assetId": "cover-zhaixing",
+    "file": "chapters/cover-zhaixing.webp",
+    "version": 1
   }
 ]

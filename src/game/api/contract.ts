@@ -156,6 +156,8 @@ export interface NodeView {
   origin?: 'canon' | 'original'
   /** 节点视觉表现：只含 assetId，由资产注册表解析成图片 */
   visual?: NodeVisual
+  /** 结局节点自身解锁的结局 id；续玩直接落在结局节点时，据此还原结局卡片 */
+  endingId?: string
 }
 
 export type EngineEvent =

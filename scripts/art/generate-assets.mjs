@@ -2500,6 +2500,184 @@ reg(
   })(),
 )
 
+
+/* ================================================================ 第三章《摘星台的琴》新增 AI 位图（登记在 raster-assets.json，不产出 SVG） */
+reg(
+  {
+    assetId: 'bg-tingyu-night',
+    assetType: 'background',
+    name: '听雨殿·夜',
+    description: '听雨殿内室，窗外月夜红枫，月光落在案上，案上一封无署名的信笺与一盏烛火，清冷幽静。',
+    file: 'backgrounds/bg-tingyu-night.svg',
+    width: 1920,
+    height: 1080,
+    sceneId: 'scene-tingyu-night',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'bg-zhaixing-qinroom',
+    assetType: 'background',
+    name: '摘星台琴室',
+    description: '尘封十二年的琴室：中央长案覆着厚厚的白布，腐朽的门半掩，晨光从破窗斜入，灰尘在光里浮动。',
+    file: 'backgrounds/bg-zhaixing-qinroom.svg',
+    width: 1920,
+    height: 1080,
+    sceneId: 'scene-zhaixing-qinroom',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'bg-luofeng-altar',
+    assetType: 'background',
+    name: '落枫山祭坛',
+    description: '雾气弥漫的山间石台，四周七根刻有不同符文的石柱，正中一座无字石碑，地面湿润，远处三棵并排的枯树。',
+    file: 'backgrounds/bg-luofeng-altar.svg',
+    width: 1920,
+    height: 1080,
+    sceneId: 'scene-luofeng-altar',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ill-qin-unveil',
+    assetType: 'illustration',
+    name: '掀开白布的古琴',
+    description: '晨光里的琴室长案，白布掀开一旁，七弦古琴完好静卧，琴身内侧浮现一道暗红色的半片枫叶纹路。',
+    file: 'illustrations/ill-qin-unveil.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ill-xuanxiao-vision',
+    assetType: 'illustration',
+    name: '十二年前的幻象',
+    description: '火光、宫墙、满地鲜血；黑甲士兵跪在祭坛前，祭坛中央一人弹琴；远处面容模糊的女人侧首回望，只有一双眼睛清晰。',
+    file: 'illustrations/ill-xuanxiao-vision.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ill-ruokui-string',
+    assetType: 'illustration',
+    name: '断琴弦与红绳',
+    description: '如意坊柜台上的尘封木盒，断开的琴弦握在女子手心，手腕上断开的红绳重新亮起微光。',
+    file: 'illustrations/ill-ruokui-string.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ill-stone-gate-open',
+    assetType: 'illustration',
+    name: '缓缓开启的石门',
+    description: '落枫山深处沉睡十二年的石门缓缓开启，门缝透出幽光，藤蔓与雾气缠绕，不画门后之物。',
+    file: 'illustrations/ill-stone-gate-open.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'char-xuanxiao-human-calm-front',
+    assetType: 'character',
+    name: '玄霄（人形）·平静·正面',
+    description: '人形玄霄：身材高大的男人，破旧黑袍，花白头发，右脸一道从眉骨延伸到下颌的伤疤，左手黑色护腕刻着半片枫叶。（平静表情，正面姿态）',
+    file: 'characters/xuanxiao-human/char-xuanxiao-human-calm-front.svg',
+    width: 900,
+    height: 1400,
+    characterId: 'xuanxiao',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'char-xuanxiao-human-alert-front',
+    assetType: 'character',
+    name: '玄霄（人形）·警觉·正面',
+    description: '人形玄霄：身材高大的男人，破旧黑袍，花白头发，右脸一道从眉骨延伸到下颌的伤疤，左手黑色护腕刻着半片枫叶。（警觉表情，正面姿态）',
+    file: 'characters/xuanxiao-human/char-xuanxiao-human-alert-front.svg',
+    width: 900,
+    height: 1400,
+    characterId: 'xuanxiao',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'char-xuanxiao-human-alert-turn',
+    assetType: 'character',
+    name: '玄霄（人形）·警觉·四分之三侧身',
+    description: '人形玄霄：身材高大的男人，破旧黑袍，花白头发，右脸一道从眉骨延伸到下颌的伤疤，左手黑色护腕刻着半片枫叶。（警觉表情，四分之三侧身姿态）',
+    file: 'characters/xuanxiao-human/char-xuanxiao-human-alert-turn.svg',
+    width: 900,
+    height: 1400,
+    characterId: 'xuanxiao',
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ending-qin-echo',
+    assetType: 'ending',
+    name: '结局·琴音已响',
+    description: '如意坊门前，月白衣裙、腕系红绳的女子与灰白长袍、须发皆白、手持拂尘的老者对峙；远处王城枫树静止，钟楼轮廓。',
+    file: 'endings/ending-qin-echo.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ending-gate-opens',
+    assetType: 'ending',
+    name: '结局·石门之前',
+    description: '落枫山深处石门开启，门缝幽光，雾气弥漫，画面中不出现人影。',
+    file: 'endings/ending-gate-opens.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'ending-sealed-terrace',
+    assetType: 'ending',
+    name: '结局·封锁的摘星台',
+    description: '摘星台外侍卫列队封锁，琴室门口披素色斗篷女子的背影，案上古琴七弦微震。',
+    file: 'endings/ending-sealed-terrace.svg',
+    width: 1920,
+    height: 1080,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'cover-zhaixing',
+    assetType: 'chapter_cover',
+    name: '摘星台的琴',
+    description: '摘星台高台与琴室，台上长案与古琴，晨雾与红枫。',
+    file: 'chapters/cover-zhaixing.svg',
+    width: 1920,
+    height: 1080,
+    chapterId: 'game-3',
+  },
+  '',
+)
+
 // @@ASSETS-END@@
 
 /* ------------------------------------------------------------------ 清单与输出 */

@@ -1,8 +1,9 @@
 import type { StoryChapterData, StoryNode } from './types'
 import { wushengChapter } from './wusheng'
+import { zhaixingChapter } from './zhaiXing'
 
 /** 已发布剧情章节（数据驱动：新增章节只需追加数据，不改引擎与界面） */
-export const storyChapters: StoryChapterData[] = [wushengChapter]
+export const storyChapters: StoryChapterData[] = [wushengChapter, zhaixingChapter]
 
 export const findStoryChapter = (code: string | undefined): StoryChapterData | undefined =>
   storyChapters.find((c) => c.code === code)

@@ -256,6 +256,27 @@ describe('真实种子', () => {
     expect(first.node.visual).toMatchObject({ background: 'bg-wusheng-street' })
   })
 
+  it('结局节点自带结局 id：续玩落在结局节点时前端可还原结局卡片', async () => {
+    const { client } = await newGuest()
+    const list = await client.request('GET', `/api/game/chapters/${CHAPTER}/nodes`)
+    expect(list.status, list.text).toBe(200)
+
+    const endingIds: string[] = []
+    for (const node of list.body.nodes as { id: string; type: string; endingId?: string }[]) {
+      if (node.type === 'ending') {
+        expect(node.endingId, `结局节点 ${node.id} 缺少 endingId`).toBeTruthy()
+        endingIds.push(node.endingId as string)
+      } else {
+        expect(node.endingId, `非结局节点 ${node.id} 不应带 endingId`).toBeUndefined()
+      }
+    }
+    expect(endingIds.sort()).toEqual(['end-night-luofeng', 'end-palace-return', 'end-ruyi-lamp'])
+
+    const endings = await client.request('GET', '/api/game/endings')
+    const published = new Set((endings.body as { id: string }[]).map((e) => e.id))
+    for (const id of endingIds) expect(published.has(id), `结局 ${id} 未发布`).toBe(true)
+  })
+
   it('种子可重复执行：节点 id 不变、进行中的玩家可继续推进', async () => {
     const before = await ctx.db.query<{ id: string }>(
       `SELECT n.id FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id

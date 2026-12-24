@@ -99,16 +99,23 @@ export function VnStage({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Enter' && e.key !== ' ') return
-      if (choices.length > 0 || interacts.length > 0 || isEnding) return
       // 焦点在按钮/链接上时，Enter 与空格属于该控件：不能顺带推进剧情
       const target = e.target
       if (target instanceof HTMLElement && target.closest('button,a,input,select,textarea,[role="button"]')) return
+      // 正文还在逐字出现：键盘只把正文补全，选项与结局卡片要等正文出完才出现
+      if (!textDone) {
+        e.preventDefault()
+        finishText()
+        return
+      }
+      // 有选项、调查或结局时，键盘不替玩家做选择
+      if (choices.length > 0 || interacts.length > 0 || isEnding) return
       e.preventDefault()
       handleStageClick()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [choices.length, handleStageClick, interacts.length, isEnding])
+  }, [choices.length, finishText, handleStageClick, interacts.length, isEnding, textDone])
 
   // ── 预加载：当前节点 + 相邻节点 ──
   useEffect(() => {

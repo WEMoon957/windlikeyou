@@ -195,27 +195,32 @@ export function createLocalGameApi(
     relationshipBounds: new Map(),
   })
 
-  const toNodeView = (chapter: StoryChapterData, node: StoryNode, state: EngineState): NodeView => ({
-    id: node.code,
-    type: node.type,
-    speaker: node.speaker ?? null,
-    speakerName: node.speaker ? findCharacter(node.speaker)?.name ?? null : null,
-    entry: !!node.entry,
-    sceneId: node.sceneId ?? null,
-    text: node.text,
-    origin: node.origin,
-    ...(node.visual ? { visual: node.visual } : {}),
-    choices: node.choices.map((c) => {
-      const target = getStoryNode(chapter, c.target)
-      return {
-        id: c.code,
-        kind: c.kind,
-        label: c.label,
-        target: c.target,
-        available: evaluateConditions([...(c.conditions ?? []), ...(target?.conditions ?? [])], state),
-      }
-    }),
-  })
+  const toNodeView = (chapter: StoryChapterData, node: StoryNode, state: EngineState): NodeView => {
+    // 结局节点自带它解锁的结局：推进时由 ending 事件给出，续玩时从节点效果还原
+    const endingId = node.effects?.find((e) => e.kind === 'unlock_ending')?.subject
+    return {
+      id: node.code,
+      type: node.type,
+      speaker: node.speaker ?? null,
+      speakerName: node.speaker ? findCharacter(node.speaker)?.name ?? null : null,
+      entry: !!node.entry,
+      sceneId: node.sceneId ?? null,
+      text: node.text,
+      origin: node.origin,
+      ...(node.visual ? { visual: node.visual } : {}),
+      ...(endingId ? { endingId } : {}),
+      choices: node.choices.map((c) => {
+        const target = getStoryNode(chapter, c.target)
+        return {
+          id: c.code,
+          kind: c.kind,
+          label: c.label,
+          target: c.target,
+          available: evaluateConditions([...(c.conditions ?? []), ...(target?.conditions ?? [])], state),
+        }
+      }),
+    }
+  }
 
   return {
     mode: 'local',

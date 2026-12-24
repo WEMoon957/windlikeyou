@@ -32,6 +32,19 @@
 - 立绘：以站点既有 AI 立绘 `public/images/characters/*.webp` 为参考重绘为国风扁平矢量风格，纯色底出图后抠像，转 900×1400 透明底 webp（质量 90）；同一角色各变体取景框统一（宽度以 900 为限，人物贴底，头部上沿距顶约 15% 画布高）。
 - 登记与替换：清单 `scripts/art/raster-assets.json` 记录这些 `assetId` 与版本号，生成器据此跳过 SVG 产出、从 webp 文件头读取尺寸写入 manifest；重出图时覆盖同名 webp 并把版本号 +1。
 
+### 1.2 第三章新增 AI 位图资产（14 个）
+
+第三章《摘星台的琴》新增 14 个 AI 生成位图（webp），`assetId` 为首次登记，`version` 记为 1，`status` 为 `approved`：
+
+- 背景 3 张：`bg-tingyu-night`（听雨殿·夜）、`bg-zhaixing-qinroom`（摘星台琴室）、`bg-luofeng-altar`（落枫山祭坛）
+- 插画 4 张：`ill-qin-unveil`（掀开白布的古琴）、`ill-xuanxiao-vision`（十二年前的幻象）、`ill-ruokui-string`（断琴弦与红绳）、`ill-stone-gate-open`（缓缓开启的石门）
+- 立绘 3 张：`char-xuanxiao-human-{calm-front,alert-front,alert-turn}`（玄霄人形，独立目录 `characters/xuanxiao-human/`）
+- 结局 3 张：`ending-qin-echo`、`ending-sealed-terrace`、`ending-gate-opens`
+- 章节封面 1 张：`cover-zhaixing`（`chapterId = game-3`）
+
+画面一律忠于第三章正文：古琴为**七弦**、琴身内侧有暗红半片枫叶纹路；玄霄按本章正文画**人形**（黑袍、花白头发、右脸伤疤、左手黑护腕刻半片枫叶）；
+石门只画开启与门缝幽光，**不画门后有什么**；所有画面不出现可读文字。
+
 ## 2. 目录与命名
 
 ```text
@@ -79,7 +92,10 @@ public/game-assets/
 
 每位角色的立绘 `assetId`：`char-<目录>-{calm|alert|gentle}-{front|turn}`（共 6 张 / 人，合计 36 张）。
 
-## 5. 场景背景（11 张）
+**玄霄人形立绘（第三章）**：第三章正文写玄霄以人形出场，因此另立一组 `char-xuanxiao-human-*`（独立目录 `characters/xuanxiao-human/`，3 张），
+按本章正文绘制；`characters/xuanxiao/` 下既有的 6 张猫首狐身 SVG 保持不动，仍用于站点与既有的世界探索。两者形象冲突属内容问题，待作者定夺。
+
+## 5. 场景背景（14 张）
 
 | assetId | 场景 | sceneId |
 | --- | --- | --- |
@@ -94,8 +110,11 @@ public/game-assets/
 | `bg-forbidden-gate` | 禁地入口 | `scene-forbidden-gate` |
 | `bg-stone-chamber` | 神秘石室 | `scene-stone-chamber` |
 | `bg-tingyu-courtyard` | 听雨殿庭院 | `scene-tingyu` |
+| `bg-tingyu-night` | 听雨殿·夜（第三章新增） | `scene-tingyu-night` |
+| `bg-zhaixing-qinroom` | 摘星台琴室（第三章新增） | `scene-zhaixing-qinroom` |
+| `bg-luofeng-altar` | 落枫山祭坛（第三章新增） | `scene-luofeng-altar` |
 
-## 6. 关键剧情插画（7 张）
+## 6. 关键剧情插画（11 张）
 
 `ill-wusheng-panorama`（无声之城全景）、`ill-luofeng-ambush`（落枫山伏击）、`ill-black-qi`（黑气侵入身体）、
 `ill-ruyi-awake`（如意坊醒来）、`ill-ruokui-lingxi`（若葵发现异常灵息）、`ill-half-maple`（半片枫叶印记）、
@@ -118,24 +137,29 @@ public/game-assets/
 
 ## 8. 章节封面与结局插画
 
-- 章节封面：`cover-wusheng`（《无声之城》，`chapterId = game-2`）。
-- 结局插画：`ending-ruyi-lamp`（如意坊的灯）、`ending-palace-return`（宫门在望）、`ending-night-luofeng`（夜探落枫山）。
+- 章节封面：`cover-wusheng`（《无声之城》，`chapterId = game-2`）、`cover-zhaixing`（《摘星台的琴》，`chapterId = game-3`）。
+- 结局插画：`ending-ruyi-lamp`（如意坊的灯）、`ending-palace-return`（宫门在望）、`ending-night-luofeng`（夜探落枫山）；
+  第三章新增 `ending-qin-echo`（琴音已响）、`ending-sealed-terrace`（封锁）、`ending-gate-opens`（石门之前）。
 
 ## 9. UI 资产
 
 `ui-paper-texture`（可平铺宣纸纹理，512×512）、`ui-nameplate`（姓名牌底板，640×96）。
 
-## 9.1 静态产物文件数约束
+## 9.1 静态产物文件数
 
-站点当前是 StaticWeb，静态产物上限为 **99 个文件 / 50MiB**；超过会被迫切换部署类型（需另行授权）。
-因此生成器 `scripts/art/generate-assets.mjs` 用 `OMIT` 集合跳过未被剧情引用的可选资产
-（`world-fengguo-map`、`ui-maple-corner`），当前产物为 **39 个 SVG + 28 张 AI 位图 + 13 张既有图片**（文件总数不变）。
-新增资产前请先核对 `find dist -type f | wc -l`。
+> **2026-12-24 更新**：产品负责人确认静态产物的 **99 个文件上限已解除**，新增资产不再受该上限约束。
+> 新增资产后仍建议核对 `find dist -type f | wc -l` 与总体积，避免无节制膨胀。
 
-**余量提醒**：站点配图（`public/images/`）与剧情资产分开计数，但都进同一个静态产物。
-接入节气活动页后产物为 97 / 99 个文件（新增 `public/images/events/dongzhi-hero.svg`）；
-接入历史大事件卷首插画后为 **98 / 99 个文件**（新增 `public/images/history/milinna-palace-move.webp`），只剩 1 个名额。
-再新增任何静态文件前必须重新核对；活动页配图按「一节日一图」控制，历史插画按「一事件一图」控制。
+生成器 `scripts/art/generate-assets.mjs` 仍用 `OMIT` 集合跳过未被剧情引用的可选资产
+（`world-fengguo-map`、`ui-maple-corner`）。站点配图（`public/images/`）与剧情资产分开计数，但都进同一个静态产物。
+
+历史记录：接入节气活动页后产物为 97 个文件（新增 `public/images/events/dongzhi-hero.svg`），
+接入历史大事件卷首插画后为 98 个文件（新增 `public/images/history/milinna-palace-move.webp`）；
+第三章接入后新增 14 个 AI 位图与 1 个 BGM 音频（`public/audio/zhaixing-theme.mp3`），当前产物 114 个文件。
+
+BGM 音频不属于图片资产体系：放在 `public/audio/`，由 `src/game/audio/` 的音频管理器按固定路径引用，
+**不登记进 `manifest.json`**，也不占用 `public/game-assets/` 的资产一致性约束。
+活动页配图仍按「一节日一图」控制，历史插画仍按「一事件一图」控制。
 
 ### 9.2 历史大事件插画（站点页面）
 
@@ -151,5 +175,6 @@ public/game-assets/
 
 ## 11. 已知缺口
 
-见交付报告中的「未完成事项」。剧情实际引用的 28 个资产为 AI 生成位图（§1.1），其余 39 个 SVG 为手写矢量原创图；
-未被剧情引用的 22 张立绘变体与 5 张背景仍为 SVG，若要统一为位图需另行安排。
+见交付报告中的「未完成事项」。剧情实际引用的资产为 AI 生成位图（第二章 28 个 §1.1 + 第三章 14 个 §1.2，合计 42 个），
+其余 SVG 为手写矢量原创图；未被剧情引用的 22 张立绘变体与 5 张背景仍为 SVG，若要统一为位图需另行安排。
+第三章三张玄霄人形立绘的肩袖在原图边缘有裁切，如需完整可见需重出。

@@ -39,6 +39,8 @@ export interface NodeView {
   origin: string
   /** 节点视觉表现：只含 assetId，由资产注册表解析成图片 */
   visual?: unknown
+  /** 结局节点自身解锁的结局 id；续玩直接落在结局节点时，前端据此还原结局卡片 */
+  endingId?: string
   choices: ChoiceView[]
 }
 
@@ -189,6 +191,18 @@ async function loadNodeView(tx: Queryable, nodeId: string, state: EngineState): 
     node.visual && typeof node.visual === 'object' && Object.keys(node.visual as object).length > 0
       ? node.visual
       : undefined
+  // 结局节点自带它解锁的结局 id：推进时由 ending 事件给出，续玩时前端据此还原结局卡片
+  let endingId: string | undefined
+  if (node.type === 'ending' || node.type === 'chapter_end') {
+    const endingRows = await tx.query<{ subject: string }>(
+      `SELECT subject FROM story_effects
+       WHERE owner_type = 'node' AND owner_id = $1 AND kind = 'unlock_ending'
+       ORDER BY sort_order LIMIT 1`,
+      [nodeId],
+    )
+    endingId = endingRows.rows[0]?.subject
+  }
+
   const base = {
     id: node.code,
     type: node.type,
@@ -199,6 +213,7 @@ async function loadNodeView(tx: Queryable, nodeId: string, state: EngineState): 
     entry: node.is_entry,
     origin: node.origin,
     ...(visual ? { visual } : {}),
+    ...(endingId ? { endingId } : {}),
   }
 
   const choiceRows = await tx.query<ChoiceRow>(`${CHOICE_SELECT} WHERE c.node_id = $1 ORDER BY c.sort_order, c.code`, [

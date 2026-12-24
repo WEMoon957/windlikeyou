@@ -690,3 +690,101 @@
 .g-gallery-item figcaption span {
   color: #b9b2a4;
 }
+
+/* ── 背景音乐控件 ── */
+.g-bgm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  max-width: 62em;
+  margin: 0 auto 18px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+}
+
+.g-bgm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text-dim);
+  letter-spacing: 0.15em;
+  transition:
+    background 0.25s,
+    border-color 0.25s,
+    color 0.25s;
+}
+
+.g-bgm-toggle:hover {
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.g-bgm-toggle[aria-pressed='true'] {
+  background: rgba(201, 164, 92, 0.16);
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.g-bgm-toggle:focus-visible,
+.g-bgm-range:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
+}
+
+.g-bgm-icon {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.g-bgm-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.g-bgm-volume-label {
+  color: var(--muted);
+}
+
+.g-bgm-range {
+  width: 110px;
+  accent-color: var(--gold);
+  cursor: pointer;
+}
+
+.g-bgm-percent {
+  min-width: 3.2em;
+  color: var(--text-dim);
+  font-variant-numeric: tabular-nums;
+}
+
+.g-bgm-status {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  letter-spacing: 0.15em;
+}
+
+.g-bgm-status.is-playing {
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.g-bgm-status.is-paused {
+  color: var(--muted);
+}
+
+.g-bgm-status.is-error {
+  background: rgba(185, 50, 38, 0.14);
+  border-color: rgba(185, 50, 38, 0.55);
+  color: #f0d9d3;
+}

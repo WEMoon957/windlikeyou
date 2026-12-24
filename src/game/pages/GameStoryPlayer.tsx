@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { gameApi } from '../api'
+import { bgm } from '../audio'
+import type { BgmMood } from '../audio'
 import { setRemoteAssets } from '../assets/registry'
 import type { AdvanceResult, ChapterNodes, ClueSummary, EndingSummary, NodeChoice, NodeView } from '../api/contract'
 import { VnStage } from '../components/vn/VnStage'
@@ -8,6 +10,32 @@ import { useGame } from '../GameContext'
 import '../styles/vn.css'
 
 const KIND_TO_ACTION = { next: 'continue', choice: 'choice', interact: 'interact' } as const
+
+/**
+ * 场景 → 音乐情绪：全游戏共用一首主题曲，只调音量与播放状态，
+ * 音频实例由 GameLayout 统一管理，剧情节点里不创建播放器。
+ */
+const SCENE_MOOD: Record<string, BgmMood> = {
+  'scene-tingyu': 'calm',
+  'scene-tingyu-night': 'calm',
+  'scene-zhaixing': 'calm',
+  'scene-zhaixing-qinroom': 'suspense',
+  'scene-luofeng': 'suspense',
+  'scene-luofeng-night': 'suspense',
+  'scene-luofeng-altar': 'suspense',
+  'scene-stone-chamber': 'suspense',
+  'scene-forbidden-gate': 'climax',
+  'scene-palace-hall': 'climax',
+  'scene-ruyi': 'dialogue',
+  'scene-ruyi-gate': 'dialogue',
+  'scene-city': 'dialogue',
+  'scene-wusheng-street': 'dialogue',
+}
+
+const moodOf = (node: NodeView): BgmMood => {
+  if (node.type === 'ending' || node.type === 'chapter_end') return 'ending'
+  return (node.sceneId ? SCENE_MOOD[node.sceneId] : undefined) ?? 'dialogue'
+}
 
 const visualAssetIds = (node: NodeView | undefined): string[] => {
   const v = node?.visual
@@ -32,6 +60,13 @@ export default function GameStoryPlayer() {
   const [toasts, setToasts] = useState<{ id: string; title: string }[]>([])
   const [chapterTitle, setChapterTitle] = useState('')
   const clueTitles = useRef(new Map<string, string>())
+  /** 已发布结局清单：结局卡片按节点自带的结局 id 还原（重玩时服务端不再下发 ending 事件） */
+  const endingsRef = useRef<EndingSummary[]>([])
+
+  const resolveEnding = useCallback((node: NodeView | undefined): EndingSummary | null => {
+    if (!node?.endingId) return null
+    return endingsRef.current.find((e) => e.id === node.endingId) ?? null
+  }, [])
   /** 章节载入序号：切换章节时旧请求的响应必须丢弃，否则会覆盖新章节的数据 */
   const loadSeq = useRef(0)
   /** 线索 toast 的定时器，卸载时统一清理，避免游离的状态更新 */
@@ -55,10 +90,11 @@ export default function GameStoryPlayer() {
         if (gameApi.mode === 'http') {
           await gameApi.getSession().catch(() => undefined)
         }
-        const [nodes, clues, chapters] = await Promise.all([
+        const [nodes, clues, chapters, endings] = await Promise.all([
           gameApi.listNodes(chapterId),
           gameApi.listClues().catch(() => [] as ClueSummary[]),
           gameApi.listChapters().catch(() => []),
+          gameApi.listEndings().catch(() => [] as EndingSummary[]),
           gameApi
             .listAssets()
             .then(setRemoteAssets)
@@ -66,6 +102,7 @@ export default function GameStoryPlayer() {
         ])
         if (seq !== loadSeq.current) return
         for (const c of clues) clueTitles.current.set(c.id, c.title)
+        endingsRef.current = endings
         const summary = chapters.find((c) => c.id === nodes.chapterId)
         setChapterTitle(summary ? `${summary.number}　${summary.title}` : nodes.chapterId)
         const entry = nodes.nodes.find((n) => n.entry) ?? nodes.nodes[0]
@@ -82,7 +119,8 @@ export default function GameStoryPlayer() {
         }
         setData(nodes)
         setCurrentId(startId)
-        setEnding(null)
+        // 续玩直接落在结局节点时没有推进事件，结局卡片按节点自带的结局 id 还原
+        setEnding(resolveEnding(nodes.nodes.find((n) => n.id === startId)))
         setToasts([])
       } catch (e) {
         if (seq !== loadSeq.current) return
@@ -111,6 +149,15 @@ export default function GameStoryPlayer() {
     return [...ids]
   }, [current, data])
 
+  // 节点切换时只调整音乐情绪（淡出 / 淡入由音频管理器负责）
+  useEffect(() => {
+    if (!current) return
+    bgm.setMood(moodOf(current))
+  }, [current])
+
+  // 离开播放器后回到平静档，避免把上一场的情绪带进大厅与其他页面
+  useEffect(() => () => bgm.setMood('calm'), [])
+
   const onAction = useCallback(
     async (choice: NodeChoice) => {
       if (!data || !currentId || busy) return
@@ -127,7 +174,8 @@ export default function GameStoryPlayer() {
           prev ? { ...prev, nodes: prev.nodes.map((n) => (n.id === result.node.id ? result.node : n)) } : prev,
         )
         setCurrentId(result.node.id)
-        setEnding(result.ending)
+        // 结局已解锁过（例如重玩）时服务端不再下发 ending，按节点自带的结局 id 兜底
+        setEnding(result.ending ?? resolveEnding(result.node))
 
         const granted = result.events.filter((e) => e.type === 'clue_granted')
         if (granted.length > 0) {

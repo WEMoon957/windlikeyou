@@ -1780,6 +1780,26 @@ a.reader-nav-item:hover {
   line-height: 1.95;
 }
 
+/* 未拆的签：纸色压暗，签文与祝语留到抽签之后再出现 */
+.event-slip.is-sealed {
+  background-color: #e7dcc4;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+}
+
+.event-slip.is-sealed .event-slip-mark {
+  background: #8b7862;
+}
+
+.event-slip.is-sealed .event-slip-verse {
+  color: #6b5a48;
+  font-size: 18px;
+  letter-spacing: 0.12em;
+}
+
+.event-slip.is-sealed .event-slip-wish {
+  color: #7b6a57;
+}
+
 /* 信笺预览 */
 .event-letter {
   position: relative;

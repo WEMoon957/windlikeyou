@@ -112,6 +112,32 @@ describe('《无声之城》可玩流程', () => {
     expect(profile.variables.ruokui_trust).toBeGreaterThan(0)
   })
 
+  it('结局节点自带结局 id：续玩落在结局节点时据此还原结局卡片', async () => {
+    const api = setup()
+    const end = await playUntil(api, 'end-stay', { ...PATH_STAY, crossroad: 'stay' })
+    expect(end.endingId).toBe('end-ruyi-lamp')
+
+    const endings = await api.listEndings()
+    const summary = endings.find((e) => e.id === end.endingId)
+    expect(summary, '结局 id 必须能在已发布结局清单里找到').toBeTruthy()
+    expect(summary?.title).toBeTruthy()
+
+    const nodes = await api.listNodes(CHAPTER)
+    for (const node of nodes.nodes) {
+      if (node.type === 'ending') {
+        expect(node.endingId, `结局节点 ${node.id} 缺少 endingId`).toBeTruthy()
+      } else {
+        expect(node.endingId, `非结局节点 ${node.id} 不应带 endingId`).toBeUndefined()
+      }
+    }
+    expect(
+      nodes.nodes
+        .filter((n) => n.type === 'ending')
+        .map((n) => n.endingId)
+        .sort(),
+    ).toEqual(['end-night-luofeng', 'end-palace-return', 'end-ruyi-lamp'])
+  })
+
   it('条件不满足的分支不可用：未积累警惕时不能夜探落枫山', async () => {
     const api = setup()
     const crossroad = await playUntil(api, 'crossroad', PATH_STAY)

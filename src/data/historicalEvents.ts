@@ -25,7 +25,7 @@ export const historicalEvents: HistoricalEvent[] = [
     historicalSignificance:
       '新皇宫的启用不仅是一次居所的变迁，也是枫国皇室历史中的重要节点。\n\n一座宫殿落成易，载入史册难。宫名、规制与仪程都还空着，要等后来的日子一笔一笔补上；而芈琳娜在此处的起居、皇室在此处的活动，将成为未来枫国历史的重要见证。',
     image: 'images/history/milinna-palace-move.webp',
-    imageAlt: '芈琳娜身着深紫宫装，背对画面立于新皇宫敞开的宫门前；门内红枫掩映，远处层叠殿宇隐在晨雾中',
+    imageAlt: '芈琳娜身着深紫宫装，侧身立于新皇宫敞开的宫门前，面向画面左侧；门内红枫掩映，远处层叠殿宇隐在晨雾中',
     imageCaption: '乔迁新皇宫 · 宫名、规制与仪程史册未载，画面据已知形象绘制，不作实指',
     relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }],
     relatedEventIds: [],
