@@ -7,6 +7,9 @@
  *
  * 说明：solstice 是数九的起点（冬至当天）。冬至在 12 月 21 日或 22 日，
  * 跨年会有一天的偏差，开发者可按当年实际日期调整这一项。
+ *
+ * 分类：kind 缺省按 solar_term（二十四节气）处理，旧活动不必补字段。
+ * 平安夜是节日特别企划，不是节气，用 seasonal_festival 标出，页面据此与节气区分展示。
  */
 
 export interface FestivalFact {
@@ -43,6 +46,59 @@ export interface FestivalLetter {
   }
 }
 
+/**
+ * 活动类别。二十四节气只有二十四个，节日活动不能混进节气计数：
+ * - solar_term：二十四节气
+ * - traditional_festival：传统节日
+ * - seasonal_festival：季节性节日
+ * - special_event：特别活动
+ */
+export type FestivalKind = 'solar_term' | 'traditional_festival' | 'seasonal_festival' | 'special_event'
+
+export const festivalKindLabel: Record<FestivalKind, string> = {
+  solar_term: '二十四节气',
+  traditional_festival: '传统节日',
+  seasonal_festival: '季节性节日',
+  special_event: '特别活动',
+}
+
+/** 点亮枫灯：每日一次，点亮后给出一段祝语并留下一条纪念记录 */
+export interface FestivalLantern {
+  title: string
+  desc: string
+  /** 未点亮时的按钮文案 */
+  action: string
+  /** 已点亮时的按钮文案 */
+  litAction: string
+  /** 点亮后展示的原创祝语池（按日期确定性取一条） */
+  blessings: string[]
+  /** 纪念记录抬头 */
+  keepsake: string
+}
+
+/** 节日祝签：每日一签，抽取前密封，抽取后当天可反复查看 */
+export interface FestivalFortune {
+  title: string
+  desc: string
+  /** 未抽时的按钮文案 */
+  action: string
+  /** 已抽时的按钮文案 */
+  drawnAction: string
+  /** 签面印记，如「安」 */
+  mark: string
+  /** 签池 */
+  draws: FestivalDraw[]
+}
+
+/** 今夜心愿：只保存在本机，可编辑可删除 */
+export interface FestivalWish {
+  title: string
+  desc: string
+  placeholder: string
+  maxLength: number
+  emptyText: string
+}
+
 export interface FestivalEvent {
   /** 唯一标识，同时用于本地存储键 */
   id: string
@@ -56,15 +112,27 @@ export interface FestivalEvent {
   window: { from: string; to: string }
   /** 数九起点（MM-DD）；不填则不启用数九玩法 */
   solstice?: string
+  /** 活动类别；缺省按二十四节气处理 */
+  kind?: FestivalKind
   /** 头图（相对站点根目录） */
   image: string
   imageAlt: string
+  /** 节日祝福（副标题），显示在主视觉上 */
+  blessing?: string
+  /** 主视觉上的进入活动按钮；target 为页面内区块名 */
+  cta?: { label: string; target: string }
   /** 活动正文 */
   paragraphs: string[]
   /** 节气小知识 */
   facts: FestivalFact[]
   /** 站内小玩法 */
   game?: FestivalGame
+  /** 点亮枫灯 */
+  lantern?: FestivalLantern
+  /** 节日祝签 */
+  fortune?: FestivalFortune
+  /** 今夜心愿 */
+  wish?: FestivalWish
   /** 写信玩法：跳转如意坊并预填 */
   letter?: FestivalLetter
 }
@@ -117,7 +185,82 @@ export const festivalEvents: FestivalEvent[] = [
       },
     },
   },
+  {
+    id: 'christmas-eve-maple-lantern',
+    kind: 'seasonal_festival',
+    name: '平安夜',
+    kicker: '四时节气 · 节日特别企划',
+    title: '枫灯寄愿',
+    window: { from: '12-24', to: '12-24' },
+    image: 'images/events/christmas-eve-hero.webp',
+    imageAlt: '平安夜的枫国王宫：覆雪的宫檐下悬着一排排红色枫灯，暖黄的烛光映在雪地上，远处楼阁隐在深蓝的夜雾里，细雪无声落下',
+    blessing: '愿今夜灯火长明，所念之人皆得平安。',
+    cta: { label: '进入活动', target: 'lantern' },
+    paragraphs: [
+      '平安夜不是枫国的节气。二十四节气照旧是二十四个，一个不多，一个不少——这一夜只是枫国人自己挑出来、肯为彼此留一盏灯的日子。',
+      '传说很久以前，有人在十二月的寒夜里把枫叶形状的红灯挂上宫檐，替远行未归的人照一段回家的路。后来这一夜便叫作平安夜：灯挂出去，是问一句「你可平安」；灯亮起来，是答一句「我还好」。',
+      '如意坊的青灯今夜也点着。若葵说，平安夜不求什么大事，只求灯火长明，所念之人皆得平安。',
+    ],
+    facts: [
+      { label: '类别', value: '节日特别企划 · 非二十四节气' },
+      { label: '日期', value: '每年公历 12 月 24 日' },
+      { label: '习俗', value: '悬枫灯 · 抽平安签 · 寄平安信' },
+      { label: '灯火', value: '灯亮一整夜，不催人归' },
+    ],
+    lantern: {
+      title: '点亮今夜的枫灯',
+      desc: '枫国的平安夜，家家把枫叶灯挂上檐角。点亮一盏，是替自己、也替所念之人说一句「平安」。今夜每人只点一次，灯会替你亮到天亮。',
+      action: '点亮今夜的枫灯',
+      litAction: '今夜已点亮',
+      keepsake: '枫灯寄愿 · 平安夜纪念',
+      blessings: [
+        '今夜枫灯已为你点亮。愿你走过的每一段夜路，都有人替你留着灯。',
+        '灯亮在檐下，是替你说一句：我在这里，一切安好。',
+        '愿今夜的风雪只落在门外，愿你屋里的烛火一夜不熄。',
+        '灯是替远行的人留的。若你今夜也在路上，愿这盏灯照你一程。',
+        '灯火不问归期。愿你所念之人，今夜也得一盏灯。',
+        '一盏灯，一句平安。愿你今夜好梦，明日仍有热茶。',
+        '愿枫国的雪落得轻些，愿你等的那封信，明日就到。',
+      ],
+    },
+    fortune: {
+      title: '抽一支平安签',
+      desc: '平安夜的签只在这一夜开。签封着，拆开之前谁也不知道写的是什么；每人每夜只拆一支，拆过的签会留在这台设备上。',
+      action: '抽今日的签',
+      drawnAction: '今日已抽',
+      mark: '安',
+      draws: [
+        { label: '灯下', verse: '灯在，人在', wish: '愿你今夜守着的这盏灯，替你等到了要等的人。' },
+        { label: '归途', verse: '雪深不阻归人', wish: '愿你在路上，鞋袜是暖的，心也是暖的。' },
+        { label: '檐角', verse: '檐角悬灯，照见旧时路', wish: '愿你回头时，还看得见来时的路与灯。' },
+        { label: '平安', verse: '平安二字，抵过千言', wish: '愿你把平安带回家，也把平安带给想念的人。' },
+        { label: '夜话', verse: '夜长话短', wish: '愿今夜有人陪你把话说完，不必赶在天亮前。' },
+        { label: '远信', verse: '一纸抵万金', wish: '愿你写下的那封信，能落到该落的人手里。' },
+        { label: '守岁', verse: '灯不熄，夜不寒', wish: '愿你今夜不冷，明日不慌。' },
+        { label: '明朝', verse: '雪停之后是晴', wish: '愿明早推门，雪已停了，路上有人扫过。' },
+      ],
+    },
+    wish: {
+      title: '今夜心愿',
+      desc: '写下今夜的一个心愿。心愿只留在这台设备上，不会上传，也不与剧情存档相连。',
+      placeholder: '愿今夜……',
+      maxLength: 60,
+      emptyText: '还没有心愿。写下一句，它会留在这台设备上。',
+    },
+    letter: {
+      title: '写一封平安信',
+      desc: '平安夜总有一句话想递出去。如意坊可以代写；收信人由你挑，落款写不写都行，信会留在这台设备上。',
+      action: '去如意坊写一封',
+      prefill: {
+        title: '平安夜的祝愿',
+        body: '平安夜安好。\n\n今夜檐下挂了一盏枫灯，灯是替我留的。\n\n愿你灯火长明，岁岁平安。\n\n——',
+      },
+    },
+  },
 ]
+
+/** 活动类别：缺省按二十四节气处理（向后兼容旧活动数据） */
+export const festivalKindOf = (event: FestivalEvent): FestivalKind => event.kind ?? 'solar_term'
 
 /** 活动在本地存储中的键（与站点既有 qf-rk: 前缀一致，与游戏数据 qf-game: 隔离） */
 export const festivalStorageKey = (eventId: string): string => `qf-rk:event:${eventId}`

@@ -1,6 +1,9 @@
 /**
  * 节日活动的时间工具：展示窗口判定、数九计时与签文抽取。
  * 全部是纯函数，边界（跨年窗口、闰年、窗口首末日）都有单测覆盖。
+ *
+ * 约定：所有判定都按「用户本地自然日」计算——取 Date 的本地年/月/日分量，
+ * 再用 UTC 做纯日期算术（避免夏令时误差），不使用 toISOString 之类的 UTC 日期。
  */
 
 const DAY_MS = 86_400_000
@@ -56,6 +59,30 @@ export function isWithinWindow(now: Date, from: string, to: string): boolean {
   return doy >= start || doy <= end
 }
 
+/** 展示窗口的三态：即将开始 / 正在举行 / 已结束 */
+export type WindowStatus = 'upcoming' | 'ongoing' | 'ended'
+
+/**
+ * 判定某天相对展示窗口的状态（按本地自然日）。
+ *
+ * - ongoing：今天落在窗口内；
+ * - upcoming：今年的窗口还没开始（跨年窗口同理，年初那几天已由 ongoing 覆盖）；
+ * - ended：今年的窗口已经过去。
+ *
+ * 窗口非法时返回 ended：宁可显示为「已结束」，也不把日期误判成正在举行。
+ */
+export function windowStatus(now: Date, from: string, to: string): WindowStatus {
+  if (isWithinWindow(now, from, to)) return 'ongoing'
+  const year = now.getFullYear()
+  const start = monthDayToDayOfYear(from, year)
+  const end = monthDayToDayOfYear(to, year)
+  if (start === null || end === null) return 'ended'
+  const doy = dayOfYear(now)
+  if (start <= end) return doy < start ? 'upcoming' : 'ended'
+  // 跨年窗口：不在窗口内的日子一定还没到今年的起点
+  return 'upcoming'
+}
+
 /** 距离下一个窗口开启还有几天（0 = 今天就是起始日） */
 export function daysUntilWindow(now: Date, from: string): number | null {
   const year = now.getFullYear()
@@ -65,6 +92,18 @@ export function daysUntilWindow(now: Date, from: string): number | null {
   // 起始日当天返回 0（今天就是窗口第一天），而不是等到明年
   if (doy <= start) return start - doy
   const next = monthDayToDayOfYear(from, year + 1)
+  if (next === null) return null
+  return next + daysInYear(year) - doy
+}
+
+/** 距离窗口结束还有几天（0 = 今天就是最后一天）；已过则返回到下一次结束的天数 */
+export function daysUntilWindowEnd(now: Date, to: string): number | null {
+  const year = now.getFullYear()
+  const end = monthDayToDayOfYear(to, year)
+  if (end === null) return null
+  const doy = dayOfYear(now)
+  if (doy <= end) return end - doy
+  const next = monthDayToDayOfYear(to, year + 1)
   if (next === null) return null
   return next + daysInYear(year) - doy
 }
@@ -110,6 +149,15 @@ export function formatWindow(from: string, to: string): string {
   const t = parseMonthDay(to)
   if (!f || !t) return ''
   return `${f.month} 月 ${f.day} 日 — ${t.month} 月 ${t.day} 日`
+}
+
+/** 单日活动只写一个日期：「12 月 24 日」；多日窗口沿用 formatWindow */
+export function formatWindowLabel(from: string, to: string): string {
+  const f = parseMonthDay(from)
+  const t = parseMonthDay(to)
+  if (!f || !t) return ''
+  if (f.month === t.month && f.day === t.day) return `${f.month} 月 ${f.day} 日`
+  return formatWindow(from, to)
 }
 
 /** 本地日期的 YYYY-MM-DD（用于「今日已抽」判定） */

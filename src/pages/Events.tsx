@@ -1,92 +1,127 @@
-import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { festivalEvents, festivalStorageKey } from '../data/events'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
+import { festivalEvents, festivalKindLabel, festivalKindOf } from '../data/events'
 import type { FestivalEvent } from '../data/events'
+import EventFortune from '../components/EventFortune'
+import EventLantern from '../components/EventLantern'
+import EventSlip from '../components/EventSlip'
+import EventWish from '../components/EventWish'
 import { asset } from '../lib/asset'
-import { safeGetItem, safeSetItem } from '../lib/storage'
+import { sortByPromoPriority } from '../lib/eventPromo'
+import {
+  browserStore,
+  hasEventRecords,
+  readLegacyDraws,
+  writeLegacyDraws,
+} from '../lib/eventPlay'
+import type { KeyValueStore, LegacyDrawRecord } from '../lib/eventPlay'
 import {
   daysUntilWindow,
-  formatWindow,
-  isWithinWindow,
+  formatWindowLabel,
   shujiuDay,
   shujiuPeriod,
   toLocalDateKey,
+  windowStatus,
 } from '../lib/festival'
-
-interface EventStorage {
-  /** 已抽到的签池下标 */
-  drawn: number[]
-  /** 最近一次抽签的日期 YYYY-MM-DD */
-  lastDate: string | null
-}
-
-const readStorage = (eventId: string): EventStorage => {
-  try {
-    const raw = safeGetItem(festivalStorageKey(eventId))
-    if (!raw) return { drawn: [], lastDate: null }
-    const v = JSON.parse(raw) as Partial<EventStorage>
-    const drawn = Array.isArray(v.drawn) ? v.drawn.filter((n): n is number => Number.isInteger(n)) : []
-    return { drawn, lastDate: typeof v.lastDate === 'string' ? v.lastDate : null }
-  } catch {
-    return { drawn: [], lastDate: null }
-  }
-}
-
-const writeStorage = (eventId: string, data: EventStorage): void => {
-  safeSetItem(festivalStorageKey(eventId), JSON.stringify(data))
-}
+import { useEventNow } from '../lib/useEventNow'
+import { useIsCompactViewport } from '../lib/viewport'
 
 export default function Events() {
-  // 页面打开时的当前日期：整个会话内保持稳定，避免渲染中途跨过窗口边界
-  const now = useMemo(() => new Date(), [])
+  // 当前日期：挂载时取一次，页面重新可见时再取一次，跨零点不会把昨天当成今天
+  const now = useEventNow()
   const today = useMemo(() => toLocalDateKey(now), [now])
+  const compact = useIsCompactViewport()
+  const location = useLocation()
 
-  const active = useMemo(
-    () => festivalEvents.filter((e) => isWithinWindow(now, e.window.from, e.window.to)),
+  // 正在进行的活动按「窗口剩余天数少的在前」排序：今天就结束的活动排在最前，
+  // 与首页弹窗用的是同一条优先级规则；冬至等仍在有效期内的活动照常陈列在其后
+  const ongoing = useMemo(
+    () =>
+      sortByPromoPriority(
+        festivalEvents.filter((e) => windowStatus(now, e.window.from, e.window.to) === 'ongoing'),
+        now,
+      ),
     [now],
   )
   const others = useMemo(
-    () => festivalEvents.filter((e) => !isWithinWindow(now, e.window.from, e.window.to)),
+    () => festivalEvents.filter((e) => windowStatus(now, e.window.from, e.window.to) !== 'ongoing'),
     [now],
   )
+  // 活动不在进行中、但本机留有记录：仍然把记录陈列出来，不因活动结束而消失
+  const archived = useMemo(
+    () => others.filter((e) => hasEventRecords(browserStore, e.id)),
+    [others],
+  )
+
+  // 从首页入口或弹窗带锚点进来时，滚到对应活动
+  useEffect(() => {
+    const id = location.hash.replace(/^#/, '')
+    if (!id) return
+    const timer = window.setTimeout(() => {
+      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [location.hash])
 
   return (
     <div className="page page-events">
-      {active.length === 0 ? (
+      {ongoing.length === 0 ? (
         <div className="event-idle">
           <p className="page-kicker">岁时 · 节日</p>
-          <h1 className="page-title">节气</h1>
+          <h1 className="page-title">岁时</h1>
           <div className="divider" aria-hidden="true">
             <span>◆</span>
           </div>
           <p className="page-desc">
-            眼下没有正在进行的节日。枫国的节气自冬至起数九，此处陈列岁时的活动——节气一到，便自己推门。
+            眼下没有正在进行的节日。枫国的节气自冬至起数九；节气与节日一到，便自己推门。
           </p>
         </div>
       ) : (
-        active.map((event) => <EventPanel event={event} now={now} today={today} key={event.id} />)
+        ongoing.map((event) => (
+          <EventPanel
+            event={event}
+            now={now}
+            today={today}
+            compact={compact}
+            locked={false}
+            key={event.id}
+          />
+        ))
       )}
 
       {others.length > 0 && (
         <section className="event-others">
-          <h2 className="event-section-title">其他节气</h2>
+          <h2 className="event-section-title">其他节日</h2>
           <ul className="event-list">
             {others.map((event) => {
+              const status = windowStatus(now, event.window.from, event.window.to)
               const until = daysUntilWindow(now, event.window.from)
-              const upcoming = until !== null && until > 0
               return (
                 <li className="event-item" key={event.id}>
                   <span className="event-item-name">{event.name}</span>
                   <span className="event-item-window">
-                    {formatWindow(event.window.from, event.window.to)}
+                    {formatWindowLabel(event.window.from, event.window.to)}
                   </span>
-                  <span className="event-item-status">
-                    {upcoming ? `${until} 天后开始` : '已结束'}
+                  <span className={`event-item-status is-${status}`}>
+                    {status === 'upcoming' && until !== null
+                      ? `即将开始 · ${until} 天后`
+                      : '已结束'}
                   </span>
                 </li>
               )
             })}
           </ul>
+
+          {archived.map((event) => (
+            <EventPanel
+              event={event}
+              now={now}
+              today={today}
+              compact={compact}
+              locked
+              key={event.id}
+            />
+          ))}
         </section>
       )}
 
@@ -97,8 +132,27 @@ export default function Events() {
   )
 }
 
-function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; today: string }) {
-  const [store, setStore] = useState<EventStorage>(() => readStorage(event.id))
+export interface EventPanelProps {
+  event: FestivalEvent
+  now: Date
+  today: string
+  compact: boolean
+  /** 活动不在进行中：只陈列记录，不能再点灯、抽签 */
+  locked: boolean
+  /** 记录存储；默认走浏览器本地存储 */
+  store?: KeyValueStore
+}
+
+export function EventPanel({
+  event,
+  now,
+  today,
+  compact,
+  locked,
+  store: kv = browserStore,
+}: EventPanelProps) {
+  const status = windowStatus(now, event.window.from, event.window.to)
+  const [store, setStore] = useState<LegacyDrawRecord>(() => readLegacyDraws(kv, event.id))
 
   const day = useMemo(() => (event.solstice ? shujiuDay(now, event.solstice) : 0), [event.solstice, now])
   const period = shujiuPeriod(day)
@@ -108,12 +162,12 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
   const drawnToday = store.lastDate === today && todayIndex >= 0 && store.drawn.includes(todayIndex)
 
   const draw = useCallback(() => {
-    if (!event.game || todayIndex < 0) return
+    if (locked || !event.game || todayIndex < 0) return
     const drawn = store.drawn.includes(todayIndex) ? store.drawn : [...store.drawn, todayIndex]
-    const next: EventStorage = { drawn, lastDate: today }
-    writeStorage(event.id, next)
+    const next: LegacyDrawRecord = { drawn, lastDate: today }
+    writeLegacyDraws(kv, event.id, next)
     setStore(next)
-  }, [event.game, event.id, store.drawn, today, todayIndex])
+  }, [event.game, event.id, kv, locked, store.drawn, today, todayIndex])
 
   const letterHref = useMemo(() => {
     if (!event.letter) return '/ruyi'
@@ -128,24 +182,61 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
     ? (event.letter.prefill.body.split('\n').filter(Boolean)[0] ?? '')
     : ''
 
+  const scrollToCta = useCallback(() => {
+    if (!event.cta) return
+    document.getElementById(`${event.id}-${event.cta.target}`)?.scrollIntoView({
+      block: 'start',
+      behavior: 'smooth',
+    })
+  }, [event.cta, event.id])
+
+  const until = daysUntilWindow(now, event.window.from)
+  const singleDay = event.window.from === event.window.to
+  const dateLabel = singleDay
+    ? `${now.getFullYear()} 年 ${formatWindowLabel(event.window.from, event.window.to)}`
+    : formatWindowLabel(event.window.from, event.window.to)
+
   return (
-    <article className="event-panel">
+    <article className={`event-panel${locked ? ' is-archive' : ''}`} id={event.id}>
       {/* 海报式头图：图上叠字，标题不再重复 */}
-      <header className="event-poster">
+      <header className={`event-poster${event.blessing ? ' is-rich' : ''}`}>
         <img className="event-poster-img" src={asset(event.image)} alt={event.imageAlt} />
         <div className="event-poster-veil" aria-hidden="true" />
         <div className="event-poster-text">
-          <p className="event-poster-kicker">{event.kicker}</p>
+          <p className="event-poster-kicker">
+            {event.kicker}
+            {event.kind && (
+              <span className="event-kind-chip">{festivalKindLabel[festivalKindOf(event)]}</span>
+            )}
+          </p>
           <h1 className="event-poster-title">
             <span className="event-poster-name">{event.name}</span>
             <span className="event-poster-sub">{event.title}</span>
           </h1>
+          {event.blessing && <p className="event-poster-blessing">{event.blessing}</p>}
           <p className="event-poster-window">
-            <span className="event-badge">正在进行</span>
-            {formatWindow(event.window.from, event.window.to)}
+            <span className={`event-badge${locked ? ' is-archive' : ''}`}>
+              {locked ? (status === 'upcoming' ? '即将开始' : '已结束') : '正在进行'}
+            </span>
+            {dateLabel}
           </p>
+          {event.cta && !locked && (
+            <div className="event-poster-cta">
+              <button className="btn btn-primary" type="button" onClick={scrollToCta}>
+                {event.cta.label}
+              </button>
+            </div>
+          )}
         </div>
       </header>
+
+      {locked && (
+        <p className={`event-archive-note is-${status}`}>
+          {status === 'upcoming'
+            ? `即将开始 · ${until ?? '—'} 天后。这台设备上留着往年的记录。`
+            : '本次已结束。这台设备上的记录仍然留着。'}
+        </p>
+      )}
 
       <div className="event-intro">
         <div className="event-paras">
@@ -166,7 +257,7 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
       </div>
 
       {event.game && (
-        <section className="event-block">
+        <section className="event-block" id={`${event.id}-game`}>
           <div className="event-block-head">
             <h2 className="event-block-title">{event.game.title}</h2>
             {day > 0 ? (
@@ -192,46 +283,75 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
             ))}
           </div>
 
-          {todayDraw ? (
-            drawnToday ? (
-              <div className="event-slip">
-                <span className="event-slip-mark" aria-hidden="true">
-                  寒
-                </span>
-                <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
-                <p className="event-slip-verse">{todayDraw.verse}</p>
-                <p className="event-slip-wish">{todayDraw.wish}</p>
-              </div>
-            ) : (
-              // 抽签前不露签文与祝语：抽签的意义就在拆开的那一刻
-              <div className="event-slip is-sealed">
-                <span className="event-slip-mark" aria-hidden="true">
-                  寒
-                </span>
-                <p className="event-slip-label">{todayDraw.label} · 今日消寒签</p>
-                <p className="event-slip-verse">签还没有拆</p>
-                <p className="event-slip-wish">抽一支，看看今天的消寒签写的是什么。</p>
-              </div>
-            )
-          ) : null}
-
-          <div className="event-actions">
-            <button
-              className="btn btn-primary"
-              type="button"
-              disabled={todayIndex < 0 || drawnToday}
-              onClick={draw}
-            >
-              {drawnToday ? '今日已抽' : event.game.action}
-            </button>
-            <span className="event-progress">
+          {locked ? (
+            <p className="event-progress">
               已得 {store.drawn.length} / {event.game.draws.length} 支
-            </span>
-          </div>
+            </p>
+          ) : (
+            <>
+              {todayDraw ? (
+                drawnToday ? (
+                  <EventSlip
+                    mark="寒"
+                    label={`${todayDraw.label} · 今日消寒签`}
+                    verse={todayDraw.verse}
+                    wish={todayDraw.wish}
+                  />
+                ) : (
+                  // 抽签前不露签文与祝语：抽签的意义就在拆开的那一刻
+                  <EventSlip
+                    mark="寒"
+                    label={`${todayDraw.label} · 今日消寒签`}
+                    sealed
+                    sealedWish="抽一支，看看今天的消寒签写的是什么。"
+                  />
+                )
+              ) : null}
+
+              <div className="event-actions">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  disabled={todayIndex < 0 || drawnToday}
+                  onClick={draw}
+                >
+                  {drawnToday ? '今日已抽' : event.game.action}
+                </button>
+                <span className="event-progress">
+                  已得 {store.drawn.length} / {event.game.draws.length} 支
+                </span>
+              </div>
+            </>
+          )}
         </section>
       )}
 
-      {event.letter && (
+      {event.lantern && (
+        <EventLantern
+          event={event}
+          lantern={event.lantern}
+          today={today}
+          now={now}
+          compact={compact}
+          locked={locked}
+          store={kv}
+        />
+      )}
+
+      {event.fortune && (
+        <EventFortune
+          event={event}
+          fortune={event.fortune}
+          today={today}
+          now={now}
+          locked={locked}
+          store={kv}
+        />
+      )}
+
+      {event.wish && <EventWish event={event} wish={event.wish} store={kv} />}
+
+      {event.letter && !locked && (
         <section className="event-block">
           <div className="event-block-head">
             <h2 className="event-block-title">{event.letter.title}</h2>
@@ -240,7 +360,7 @@ function EventPanel({ event, now, today }: { event: FestivalEvent; now: Date; to
 
           {/* 信笺预览：与如意坊的信纸同一种质感 */}
           <div className="event-letter">
-            <p className="event-letter-to">致　{event.letter.prefill.to ?? '无名氏'}</p>
+            <p className="event-letter-to">致　{event.letter.prefill.to ?? '未具名'}</p>
             <h3 className="event-letter-title">{event.letter.prefill.title}</h3>
             <p className="event-letter-body">{letterFirstLine}</p>
           </div>

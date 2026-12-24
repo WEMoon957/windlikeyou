@@ -5,7 +5,9 @@ import {
   daysInMonth,
   daysInYear,
   daysUntilWindow,
+  daysUntilWindowEnd,
   formatWindow,
+  formatWindowLabel,
   isWithinWindow,
   monthDayToDayOfYear,
   parseMonthDay,
@@ -13,6 +15,7 @@ import {
   shujiuDay,
   shujiuPeriod,
   toLocalDateKey,
+  windowStatus,
 } from '../lib/festival'
 
 const d = (y: number, m: number, day: number): Date => new Date(y, m - 1, day)
@@ -146,5 +149,38 @@ describe('窗口文案', () => {
 
   it('窗口非法时返回空串', () => {
     expect(formatWindow('bad', '12-26')).toBe('')
+  })
+
+  it('单日活动只写一个日期', () => {
+    expect(formatWindowLabel('12-24', '12-24')).toBe('12 月 24 日')
+    expect(formatWindowLabel('12-18', '12-26')).toBe('12 月 18 日 — 12 月 26 日')
+    expect(formatWindowLabel('bad', 'bad')).toBe('')
+  })
+})
+
+describe('窗口三态', () => {
+  it('正在进行 / 即将开始 / 已结束分得清', () => {
+    expect(windowStatus(d(2026, 12, 24), '12-24', '12-24')).toBe('ongoing')
+    expect(windowStatus(d(2026, 12, 23), '12-24', '12-24')).toBe('upcoming')
+    expect(windowStatus(d(2026, 12, 25), '12-24', '12-24')).toBe('ended')
+  })
+
+  it('跨年窗口：年初在窗口内，窗口之间是即将开始', () => {
+    expect(windowStatus(d(2027, 1, 3), '12-20', '01-05')).toBe('ongoing')
+    expect(windowStatus(d(2026, 12, 28), '12-20', '01-05')).toBe('ongoing')
+    expect(windowStatus(d(2027, 1, 10), '12-20', '01-05')).toBe('upcoming')
+    expect(windowStatus(d(2026, 12, 15), '12-20', '01-05')).toBe('upcoming')
+  })
+
+  it('窗口非法时不会误判为正在进行', () => {
+    expect(windowStatus(d(2026, 12, 24), 'bad', '12-24')).toBe('ended')
+    expect(windowStatus(d(2026, 12, 24), '12-24', 'bad')).toBe('ended')
+  })
+
+  it('距离窗口结束还有几天（今天就是最后一天为 0）', () => {
+    expect(daysUntilWindowEnd(d(2026, 12, 24), '12-24')).toBe(0)
+    expect(daysUntilWindowEnd(d(2026, 12, 24), '12-26')).toBe(2)
+    expect(daysUntilWindowEnd(d(2026, 12, 27), '12-26')).toBe(364)
+    expect(daysUntilWindowEnd(d(2026, 12, 24), 'bad')).toBeNull()
   })
 })

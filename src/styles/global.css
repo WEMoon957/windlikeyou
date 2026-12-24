@@ -3468,3 +3468,478 @@ a.history-person.has-portrait {
     max-width: 440px;
   }
 }
+
+/* ---------- 节日活动：分类、祝福与入口 ---------- */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* 带祝福与入口按钮的主视觉：文字压在亮处也读得清（冬至头图不受影响） */
+.event-poster.is-rich .event-poster-veil {
+  background: linear-gradient(180deg, rgba(14, 12, 11, 0.3) 0%, rgba(14, 12, 11, 0.54) 46%, rgba(14, 12, 11, 0.94) 100%);
+}
+
+.event-poster.is-rich .event-poster-text {
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.78);
+}
+
+.event-kind-chip {
+  display: inline-block;
+  margin-left: 12px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  color: var(--gold-soft);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  vertical-align: 1px;
+}
+
+.event-poster-blessing {
+  margin: 12px 0 0;
+  color: #f0e4cc;
+  font-size: clamp(14px, 1.6vw, 18px);
+  letter-spacing: 0.14em;
+}
+
+.event-poster-cta {
+  margin-top: 18px;
+}
+
+.event-badge.is-archive {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+.event-archive-note {
+  margin: 0 0 26px;
+  padding: 12px 16px;
+  border: 1px dashed var(--line);
+  color: var(--text-dim);
+  font-size: 14px;
+  text-align: center;
+}
+
+.event-item-status.is-upcoming {
+  color: var(--gold-soft);
+}
+
+.event-item-status.is-ended {
+  color: var(--muted);
+}
+
+.promo-blessing {
+  margin: 10px 0 0;
+  color: var(--gold-soft);
+  font-size: 14px;
+  letter-spacing: 0.12em;
+}
+
+/* ---------- 点亮枫灯 ---------- */
+.lantern-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  gap: clamp(6px, 2vw, 22px);
+  max-width: 640px;
+  margin: 30px auto 0;
+  padding: 22px 10px 26px;
+  border-top: 1px solid var(--line);
+  background: radial-gradient(70% 90% at 50% 10%, rgba(255, 190, 110, 0), transparent 72%);
+  transition: background 0.9s ease;
+}
+
+.lantern-row.is-lit {
+  background: radial-gradient(70% 90% at 50% 10%, rgba(255, 190, 110, 0.22), transparent 72%);
+}
+
+.maple-lantern {
+  position: relative;
+  display: block;
+  width: clamp(34px, 7vw, 56px);
+  opacity: 0.7;
+  filter: brightness(0.5) saturate(0.6);
+  transition:
+    opacity 0.9s ease,
+    filter 0.9s ease;
+  transition-delay: calc(var(--i, 0) * 160ms);
+}
+
+.maple-lantern::before {
+  content: '';
+  position: absolute;
+  inset: -40% -60%;
+  background: radial-gradient(closest-side, rgba(255, 200, 130, 0.55), rgba(255, 170, 90, 0.16) 55%, transparent 72%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.9s ease;
+  transition-delay: calc(var(--i, 0) * 160ms);
+}
+
+.lantern-row.is-lit .maple-lantern {
+  opacity: 1;
+  filter: none;
+}
+
+.lantern-row.is-lit .maple-lantern::before {
+  opacity: 1;
+}
+
+.maple-lantern-body {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.lantern-row.is-lit .maple-lantern-body {
+  filter: drop-shadow(0 0 10px rgba(255, 170, 80, 0.55));
+  animation: lantern-sway 5.2s ease-in-out infinite;
+  transform-origin: 50% 0;
+}
+
+.lantern-cord {
+  fill: none;
+  stroke: rgba(201, 164, 92, 0.55);
+  stroke-width: 1.2;
+}
+
+.lantern-cap {
+  fill: #c9a45c;
+}
+
+.lantern-shell {
+  fill: #8f2a20;
+  stroke: #c9a45c;
+  stroke-width: 1;
+  transition: fill 0.9s ease;
+}
+
+.lantern-row.is-lit .lantern-shell {
+  fill: #d8442f;
+}
+
+.lantern-rib {
+  fill: none;
+  stroke: rgba(201, 164, 92, 0.45);
+  stroke-width: 0.8;
+}
+
+.lantern-tassel {
+  fill: none;
+  stroke: #b93226;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.lantern-blessing {
+  max-width: 460px;
+  margin: 24px auto 0;
+  padding: 22px 26px;
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(180deg, rgba(255, 190, 110, 0.12), rgba(23, 19, 15, 0.6));
+  animation: lantern-rise 0.6s ease both;
+}
+
+.lantern-blessing-text {
+  margin: 0;
+  color: #f7f0e3;
+  font-size: 17px;
+  line-height: 2;
+  letter-spacing: 0.06em;
+}
+
+.lantern-keepsake {
+  margin: 12px 0 0;
+  color: var(--gold-soft);
+  font-size: 12px;
+  letter-spacing: 0.28em;
+}
+
+.btn.is-lit {
+  border-color: var(--line-strong);
+  background: linear-gradient(180deg, rgba(201, 164, 92, 0.28), rgba(125, 29, 22, 0.5));
+  color: var(--gold-soft);
+  cursor: default;
+}
+
+@keyframes lantern-sway {
+  0%,
+  100% {
+    transform: rotate(-1.4deg);
+  }
+
+  50% {
+    transform: rotate(1.4deg);
+  }
+}
+
+@keyframes lantern-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ---------- 往期记录 ---------- */
+.event-history {
+  max-width: 520px;
+  margin: 24px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.event-history-item {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top: none;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.event-history-item:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.event-history-date {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.18em;
+}
+
+.event-history-text {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.event-history-wish {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+/* ---------- 今夜心愿 ---------- */
+.wish-form {
+  max-width: 520px;
+  margin: 24px auto 0;
+  text-align: left;
+}
+
+.wish-input {
+  display: block;
+  width: 100%;
+  min-height: 86px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.28);
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.9;
+  resize: vertical;
+}
+
+.wish-input:focus {
+  border-color: var(--gold);
+  outline: none;
+}
+
+.wish-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.wish-count {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+.wish-empty {
+  margin: 22px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.wish-list {
+  max-width: 520px;
+  margin: 22px auto 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.wish-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-top: none;
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.wish-item:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.wish-text {
+  flex: 1 1 240px;
+  margin: 0;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.wish-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.wish-edit {
+  flex: 1 1 100%;
+}
+
+/* ---------- 首页活动入口 ---------- */
+.cover-events {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 34px;
+}
+
+.cover-event {
+  display: grid;
+  gap: 4px;
+  min-width: 220px;
+  padding: 12px 18px;
+  border: 1px solid var(--line-strong);
+  background: rgba(14, 12, 11, 0.62);
+  backdrop-filter: blur(4px);
+  transition:
+    transform 0.2s,
+    border-color 0.2s;
+}
+
+.cover-event:hover {
+  border-color: var(--gold);
+  transform: translateY(-2px);
+}
+
+.cover-event-kicker {
+  color: var(--gold);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+}
+
+.cover-event-name {
+  color: #f7f0e3;
+  font-size: 17px;
+  letter-spacing: 0.16em;
+}
+
+.cover-event-window {
+  color: var(--text-dim);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+}
+
+/* ---------- 移动端 ---------- */
+@media (max-width: 760px) {
+  .lantern-row {
+    gap: 4px;
+    padding: 18px 4px 22px;
+  }
+
+  .maple-lantern {
+    width: clamp(30px, 11vw, 44px);
+  }
+
+  .lantern-blessing {
+    padding: 18px 16px;
+  }
+
+  .event-poster-blessing {
+    margin-top: 8px;
+    font-size: 13px;
+  }
+
+  .event-poster-cta {
+    margin-top: 12px;
+  }
+
+  .event-poster-cta .btn {
+    width: 100%;
+    padding: 9px 18px;
+  }
+
+  .wish-form-foot {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wish-form-foot .btn {
+    width: 100%;
+  }
+
+  .wish-item {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  /* 竖排时 flex-basis 指的是高度：心愿文本按内容高度排，不撑出空白 */
+  .wish-text {
+    flex: 0 0 auto;
+  }
+
+  .wish-actions {
+    justify-content: flex-end;
+  }
+
+  .event-history-item {
+    padding: 10px 12px;
+  }
+
+  .cover-events {
+    flex-direction: column;
+    margin-top: 26px;
+  }
+
+  .cover-event {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* 尊重「减少动态效果」：点灯直接亮起，不做依次点亮与摇曳 */
+@media (prefers-reduced-motion: reduce) {
+  .maple-lantern,
+  .maple-lantern::before,
+  .lantern-row,
+  .lantern-shell {
+    transition: none;
+  }
+
+  .lantern-row.is-lit .maple-lantern-body,
+  .lantern-blessing {
+    animation: none;
+  }
+}

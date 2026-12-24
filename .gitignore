@@ -7,3 +7,6 @@ coverage/
 *.log
 .DS_Store
 .trae/
+
+# 本地验证产物（主视觉原图、截图、浏览器验证脚本），不属于仓库
+.art-tmp/

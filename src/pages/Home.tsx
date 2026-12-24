@@ -1,4 +1,5 @@
 import { useNavigate } from 'react-router-dom'
+import EventEntries from '../components/EventEntries'
 import EventPromo from '../components/EventPromo'
 import MapleLeaves from '../components/MapleLeaves'
 import { asset } from '../lib/asset'
@@ -23,6 +24,9 @@ export default function Home() {
         <button className="btn-enter" onClick={() => navigate('/hall')}>
           推开如意坊的门
         </button>
+
+        {/* 正在进行的活动入口：多个活动并列，不靠弹窗打断 */}
+        <EventEntries />
       </div>
 
       <p className="cover-vertical" aria-hidden="true">

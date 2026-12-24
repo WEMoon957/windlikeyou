@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { asset } from '../lib/asset'
+import { hasLetterPrefill, resolveLetterPrefill } from '../lib/letterPrefill'
+import type { LetterDraft } from '../lib/letterPrefill'
 import { safeGetItem, safeSetItem } from '../lib/storage'
 
 const RECIPIENTS = ['若葵', '李俊颖', '萧如玉', '芈琳娜', '李烨', '烈', '苍', '玄霄']
@@ -65,27 +67,28 @@ function letterText(l: Letter) {
 
 export default function Ruyi() {
   const [params] = useSearchParams()
-  const [to, setTo] = useState(RECIPIENTS[0])
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [form, setForm] = useState<LetterDraft>({ to: RECIPIENTS[0], title: '', body: '' })
   const [from, setFrom] = useState('')
   const [sealed, setSealed] = useState(false)
   const [letters, setLetters] = useState<Letter[]>(loadLetters)
   const [notice, setNotice] = useState('')
 
   // 支持从活动页带参进入：?to=&title=&body=
-  // 只在对应字段还是空的时候预填，不覆盖玩家已经写下的内容
+  // 规则见 lib/letterPrefill：玩家已经写下的内容一律不覆盖
   useEffect(() => {
-    const qTo = params.get('to')
-    const qTitle = params.get('title')
-    const qBody = params.get('body')
-    if (!qTo && !qTitle && !qBody) return
-    if (qTo && RECIPIENTS.includes(qTo)) setTo(qTo)
-    if (qTitle) setTitle((prev) => (prev ? prev : qTitle))
-    if (qBody) {
-      setBody((prev) => (prev ? prev : qBody))
-      setSealed(true)
+    const prefill = {
+      to: params.get('to'),
+      title: params.get('title'),
+      body: params.get('body'),
     }
+    if (!hasLetterPrefill(prefill)) return
+    const result = resolveLetterPrefill(form, prefill, RECIPIENTS, RECIPIENTS[0])
+    if (result.applied.to || result.applied.title || result.applied.body) {
+      setForm(result.draft)
+    }
+    if (result.applied.body) setSealed(true)
+    // 只在带参进入时执行一次：玩家之后清空信笺不会被重新填回
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params])
 
   useEffect(() => {
@@ -102,8 +105,15 @@ export default function Ruyi() {
   }, [notice])
 
   const draft: Letter = useMemo(
-    () => ({ id: '', to, title: title.trim(), body: body.trim(), from: from.trim(), date: today() }),
-    [to, title, body, from],
+    () => ({
+      id: '',
+      to: form.to,
+      title: form.title.trim(),
+      body: form.body.trim(),
+      from: from.trim(),
+      date: today(),
+    }),
+    [form, from],
   )
 
   const valid = draft.title.length > 0 && draft.body.length > 0
@@ -149,17 +159,14 @@ export default function Ruyi() {
   }
 
   const open = (l: Letter) => {
-    setTo(l.to)
-    setTitle(l.title)
-    setBody(l.body)
+    setForm({ to: l.to, title: l.title, body: l.body })
     setFrom(l.from)
     setSealed(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const reset = () => {
-    setTitle('')
-    setBody('')
+    setForm((prev) => ({ ...prev, title: '', body: '' }))
     setFrom('')
     setSealed(false)
     setNotice('信笺已清空')
@@ -188,7 +195,11 @@ export default function Ruyi() {
         <form className="form" onSubmit={(e) => e.preventDefault()}>
           <div className="field">
             <label htmlFor="letter-to">收信对象</label>
-            <select id="letter-to" value={to} onChange={(e) => setTo(e.target.value)}>
+            <select
+              id="letter-to"
+              value={form.to}
+              onChange={(e) => setForm((prev) => ({ ...prev, to: e.target.value }))}
+            >
               {RECIPIENTS.map((r) => (
                 <option key={r} value={r}>
                   {r}
@@ -204,9 +215,9 @@ export default function Ruyi() {
               type="text"
               maxLength={40}
               placeholder="例：给母后的信"
-              value={title}
+              value={form.title}
               onChange={(e) => {
-                setTitle(e.target.value)
+                setForm((prev) => ({ ...prev, title: e.target.value }))
                 setSealed(false)
               }}
             />
@@ -217,9 +228,9 @@ export default function Ruyi() {
             <textarea
               id="letter-body"
               placeholder="有些心意，写下来，才送得到。"
-              value={body}
+              value={form.body}
               onChange={(e) => {
-                setBody(e.target.value)
+                setForm((prev) => ({ ...prev, body: e.target.value }))
                 setSealed(false)
               }}
             />

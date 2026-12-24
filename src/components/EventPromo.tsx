@@ -3,6 +3,8 @@
  *
  * - 只在活动窗口内出现；窗口外首页完全不受打扰；
  * - 一次会话只弹一次（sessionStorage 在同标签页内跨刷新保留），关掉后不再打扰；
+ * - 同时有多个活动时只弹一个（窗口先结束的那个），其余活动由首页的入口卡进入，
+ *   不会出现两个弹窗接连打断玩家；
  * - 支持 ESC、点遮罩、关闭按钮三种方式关闭；
  * - 焦点落到主按钮，关闭后焦点归还给触发元素。
  */
@@ -10,7 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { festivalEvents } from '../data/events'
 import { asset } from '../lib/asset'
-import { isWithinWindow } from '../lib/festival'
+import { selectPromoEvent } from '../lib/eventPromo'
 
 const PROMO_KEY = 'qf-rk:event-promo'
 
@@ -38,13 +40,9 @@ export default function EventPromo() {
   const cardRef = useRef<HTMLDivElement>(null)
   const enterRef = useRef<HTMLButtonElement>(null)
 
-  // 当前生效的活动：窗口内且本次会话没弹过
+  // 当前生效的活动：窗口内、优先级最高、且本次会话没弹过
   const event = useMemo(
-    () =>
-      festivalEvents.find((e) => {
-        if (!isWithinWindow(new Date(), e.window.from, e.window.to)) return false
-        return !shownPromos().has(e.id)
-      }) ?? null,
+    () => selectPromoEvent(festivalEvents, new Date(), shownPromos()),
     [],
   )
 
@@ -68,7 +66,7 @@ export default function EventPromo() {
     if (!event) return
     markShown(event.id)
     setOpen(false)
-    navigate('/events')
+    navigate(`/events#${event.id}`)
   }, [event, navigate])
 
   useEffect(() => {
@@ -104,6 +102,7 @@ export default function EventPromo() {
           <h2 className="promo-title" id="promo-title">
             {event.name} · {event.title}
           </h2>
+          {event.blessing && <p className="promo-blessing">{event.blessing}</p>}
           <p className="promo-desc">{event.paragraphs[0]}</p>
           <div className="promo-actions">
             <button className="btn btn-primary" type="button" ref={enterRef} onClick={enter}>
