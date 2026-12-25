@@ -1,7 +1,7 @@
 import { useNavigate } from 'react-router-dom'
+import CoverLeaves from '../components/CoverLeaves'
 import EventEntries from '../components/EventEntries'
 import EventPromo from '../components/EventPromo'
-import MapleLeaves from '../components/MapleLeaves'
 import { asset } from '../lib/asset'
 
 export default function Home() {
@@ -11,7 +11,7 @@ export default function Home() {
     <div className="cover">
       <img className="cover-bg" src={asset('images/scenes/home-maple.webp')} alt="" />
       <div className="cover-veil" />
-      <MapleLeaves />
+      <CoverLeaves />
 
       <div className="cover-inner">
         <p className="cover-kicker">东方奇幻 · 原创小说</p>

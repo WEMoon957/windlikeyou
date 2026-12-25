@@ -1,9 +1,7 @@
 import { useEffect, useRef } from 'react'
+import { LEAF_COLORS, LEAF_PATH } from '../lib/mapleLeaf'
 
-const LEAF_PATH =
-  'M12 1.5c.6 2.2 1.5 4 2.6 5.4l2.9-1.6c-.2 2 .1 3.6.9 5l3.6-.4c-1.2 1.9-2 3.4-2.2 5l2.6 1.9c-2.2.4-3.9 1.2-5.2 2.4l.9 3.4c-2-1.2-3.8-1.6-5.5-1.3L12 24l-1.6-3.1c-1.7-.3-3.5.1-5.5 1.3l.9-3.4c-1.3-1.2-3-2-5.2-2.4l2.6-1.9c-.2-1.6-1-3.1-2.2-5l3.6.4c.8-1.4 1.1-3 .9-5l2.9 1.6C10.5 5.5 11.4 3.7 12 1.5z'
-
-const COLORS = ['#c2362b', '#b93226', '#d4553a', '#a82a20', '#e08a4a', '#d9a441']
+const COLORS = LEAF_COLORS
 
 interface Leaf {
   x: number
@@ -19,7 +17,14 @@ interface Leaf {
   alpha: number
 }
 
-export default function MapleLeaves({ count = 28 }: { count?: number }) {
+export default function MapleLeaves({
+  count = 28,
+  leaving = false,
+}: {
+  count?: number
+  /** 3D 版本就绪后淡出 */
+  leaving?: boolean
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -112,5 +117,5 @@ export default function MapleLeaves({ count = 28 }: { count?: number }) {
     }
   }, [count])
 
-  return <canvas className="leaves" ref={ref} aria-hidden="true" />
+  return <canvas className={`leaves${leaving ? ' is-leaving' : ''}`} ref={ref} aria-hidden="true" />
 }
