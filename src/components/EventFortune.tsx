@@ -88,17 +88,17 @@ export default function EventFortune({
       {revealed && todayDraw ? (
         <EventSlip
           mark={fortune.mark}
-          label={`${todayDraw.label} · 今日平安签`}
+          label={`${todayDraw.label} · ${fortune.slipLabel}`}
           verse={todayDraw.verse}
           wish={todayDraw.wish}
         />
       ) : (
         <EventSlip
           mark={fortune.mark}
-          label="平安夜 · 今日平安签"
+          label={fortune.sealedLabel}
           sealed
           sealedVerse="签还没有拆"
-          sealedWish="抽一支，看看今夜的平安签写的是什么。"
+          sealedWish={fortune.sealedWish}
         />
       )}
 

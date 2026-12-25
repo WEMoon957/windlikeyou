@@ -86,8 +86,28 @@ export interface FestivalFortune {
   drawnAction: string
   /** 签面印记，如「安」 */
   mark: string
+  /** 已拆时的签纸抬头，如「今日平安签」 */
+  slipLabel: string
+  /** 密封时的签纸抬头，如「平安夜 · 今日平安签」 */
+  sealedLabel: string
+  /** 密封时的提示语 */
+  sealedWish: string
   /** 签池 */
   draws: FestivalDraw[]
+}
+
+/** 圣诞礼物：每日一份，拆开前密封，拆开后当天可反复查看 */
+export interface FestivalGift {
+  title: string
+  desc: string
+  /** 未拆时的按钮文案 */
+  action: string
+  /** 已拆时的按钮文案 */
+  openedAction: string
+  /** 礼物卡抬头，如「圣诞夜 · 今夜的礼物」 */
+  cardLabel: string
+  /** 礼物池 */
+  gifts: FestivalDraw[]
 }
 
 /** 今夜心愿：只保存在本机，可编辑可删除 */
@@ -131,6 +151,8 @@ export interface FestivalEvent {
   lantern?: FestivalLantern
   /** 节日祝签 */
   fortune?: FestivalFortune
+  /** 圣诞礼物 */
+  gift?: FestivalGift
   /** 今夜心愿 */
   wish?: FestivalWish
   /** 写信玩法：跳转如意坊并预填 */
@@ -229,6 +251,9 @@ export const festivalEvents: FestivalEvent[] = [
       action: '抽今日的签',
       drawnAction: '今日已抽',
       mark: '安',
+      slipLabel: '今日平安签',
+      sealedLabel: '平安夜 · 今日平安签',
+      sealedWish: '抽一支，看看今夜的平安签写的是什么。',
       draws: [
         { label: '灯下', verse: '灯在，人在', wish: '愿你今夜守着的这盏灯，替你等到了要等的人。' },
         { label: '归途', verse: '雪深不阻归人', wish: '愿你在路上，鞋袜是暖的，心也是暖的。' },
@@ -254,6 +279,98 @@ export const festivalEvents: FestivalEvent[] = [
       prefill: {
         title: '平安夜的祝愿',
         body: '平安夜安好。\n\n今夜檐下挂了一盏枫灯，灯是替我留的。\n\n愿你灯火长明，岁岁平安。\n\n——',
+      },
+    },
+  },
+  {
+    id: 'christmas-day-star-lantern',
+    kind: 'seasonal_festival',
+    name: '圣诞节',
+    kicker: '四时节气 · 节日特别企划',
+    title: '星灯赠礼',
+    window: { from: '12-25', to: '12-25' },
+    image: 'images/events/christmas-day-hero.webp',
+    imageAlt: '圣诞夜的枫国王宫：覆雪的宫檐下悬着一盏盏星形灯，台阶与门边摆着红金纸包好的礼物匣，暖光映在雪地上，远处楼阁隐在深蓝的夜雾里',
+    blessing: '愿今夜星光落满檐角，所赠之人皆得欢喜。',
+    cta: { label: '进入活动', target: 'gift' },
+    paragraphs: [
+      '圣诞节同样不是枫国的节气。二十四节气照旧是二十四个，一个不多，一个不少——这一夜在枫国叫作「赠礼夜」，是平安夜之后、人们把礼物放到门口的那一天。',
+      '枫国的老人说，星灯是替送礼的人点的：灯挂在檐下，礼物放在阶前，不署名，也不问是谁放的。收的人只管拆，拆完把盒子留在门口，明年再放一份回去。',
+      '如意坊的青灯今夜照旧点着。若葵说，送出去的礼物不必问去处；只要有一盏灯肯亮着，就有人记得你。',
+    ],
+    facts: [
+      { label: '类别', value: '节日特别企划 · 非二十四节气' },
+      { label: '日期', value: '每年公历 12 月 25 日' },
+      { label: '习俗', value: '悬星灯 · 拆礼物 · 抽圣诞签' },
+      { label: '礼物', value: '放在阶前，不署名' },
+    ],
+    lantern: {
+      title: '点亮今夜的星灯',
+      desc: '圣诞夜的枫国人家，檐下挂的是星形灯。点亮一盏，是替送礼的人留个记号；今夜每人只点一次，灯会亮到天亮。',
+      action: '点亮今夜的星灯',
+      litAction: '今夜已点亮',
+      keepsake: '星灯赠礼 · 圣诞夜纪念',
+      blessings: [
+        '星灯已为你点亮。愿你送出去的那份心意，今夜就有人收下。',
+        '灯挂在檐下，礼物放在阶前。愿你今年要送的人，正好推门看见。',
+        '愿今夜的风雪绕开门口那盏灯，也绕开你等的那条路。',
+        '灯亮着，就是有人记得你。愿你今夜也被谁记得。',
+        '愿你拆开的那份礼物，不贵重，却正好是你想要的。',
+        '一盏星灯，一句赠言。愿你送出的欢喜，明日还在。',
+        '愿枫国的雪落得轻些，愿你门口的礼物盒，明早还在原处。',
+      ],
+    },
+    gift: {
+      title: '拆一份圣诞礼物',
+      desc: '圣诞夜的礼物放在阶前，不署名。盒子里是什么，拆开之前谁也不知道；每人每夜只拆一份，拆过的礼物会留在这台设备上。',
+      action: '拆开今夜的礼物',
+      openedAction: '今日已拆',
+      cardLabel: '圣诞夜 · 今夜的礼物',
+      gifts: [
+        { label: '一盏小星灯', verse: '檐下挂的那种小灯，夜里会自己亮', wish: '愿它替你照一段夜路。' },
+        { label: '一枚枫叶书签', verse: '夹在书里，像把秋天留住了', wish: '愿你读到的下一段故事，是好结局。' },
+        { label: '一包如意坊的茶', verse: '若葵说，冬夜喝这个最暖', wish: '愿你今夜有热茶，不必独饮。' },
+        { label: '一张空白信笺', verse: '想写给谁，就写给谁', wish: '愿你有话可说，也有人可寄。' },
+        { label: '一截红绳', verse: '系在手腕上，说是能挡住风雪', wish: '愿你今年要走的路，都有人陪。' },
+        { label: '一只小木铃', verse: '摇一摇，声音像雪落在瓦上', wish: '愿你听见它时，正好有人推门。' },
+        { label: '一包桂花糖', verse: '甜得刚好，不腻', wish: '愿你今年剩下的日子，都带点甜。' },
+        { label: '一枚旧铜钱', verse: '枫国孩子说，捡到它的人一年不愁', wish: '愿你明年的烦心事，都比这枚铜钱轻。' },
+      ],
+    },
+    fortune: {
+      title: '抽一支圣诞签',
+      desc: '圣诞夜的签只在这一夜开。签封着，拆开之前谁也不知道写的是什么；每人每夜只拆一支，拆过的签会留在这台设备上。',
+      action: '抽今日的签',
+      drawnAction: '今日已抽',
+      mark: '星',
+      slipLabel: '今日圣诞签',
+      sealedLabel: '圣诞夜 · 今日圣诞签',
+      sealedWish: '抽一支，看看今夜的圣诞签写的是什么。',
+      draws: [
+        { label: '赠礼', verse: '礼轻，心意重', wish: '愿你送出去的东西，都不必解释。' },
+        { label: '星灯', verse: '灯在檐下，星在天上', wish: '愿你抬头有星，低头有灯。' },
+        { label: '归人', verse: '雪夜有人敲门', wish: '愿今夜敲门的，是你等的那个人。' },
+        { label: '回礼', verse: '一盒换一盒', wish: '愿你送出的欢喜，明年会回到你手里。' },
+        { label: '暖手', verse: '手炉不熄', wish: '愿你今夜有热茶，有人陪。' },
+        { label: '旧约', verse: '去年的盒子还在', wish: '愿你说过的话，都还作数。' },
+        { label: '夜雪', verse: '雪落无声', wish: '愿你心里那点事，今夜可以先放下。' },
+        { label: '明朝', verse: '雪停见晴', wish: '愿明早推门，门口多出一份礼物。' },
+      ],
+    },
+    wish: {
+      title: '今夜心愿',
+      desc: '写下今夜的一个心愿。心愿只留在这台设备上，不会上传，也不与剧情存档相连。',
+      placeholder: '愿今夜……',
+      maxLength: 60,
+      emptyText: '还没有心愿。写下一句，它会留在这台设备上。',
+    },
+    letter: {
+      title: '写一封圣诞信',
+      desc: '圣诞夜总有一句话想递出去。如意坊可以代写；收信人由你挑，落款写不写都行，信会留在这台设备上。',
+      action: '去如意坊写一封',
+      prefill: {
+        title: '圣诞夜的赠言',
+        body: '圣诞夜安好。\n\n今夜檐下挂了一盏星灯，阶前放了一份礼物，都是替我留的。\n\n愿你星光满檐，岁岁欢喜。\n\n——',
       },
     },
   },

@@ -10,9 +10,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import EventEntries from '../components/EventEntries'
 import EventFortune from '../components/EventFortune'
+import EventGift from '../components/EventGift'
 import { festivalEvents } from '../data/events'
 import type { FestivalEvent } from '../data/events'
-import { drawFortune, writeFortuneEntries, writeLightEntries } from '../lib/eventPlay'
+import { drawFortune, openGift, writeFortuneEntries, writeGiftEntries, writeLightEntries } from '../lib/eventPlay'
 import type { KeyValueStore } from '../lib/eventPlay'
 import Events, { EventPanel } from '../pages/Events'
 
@@ -20,6 +21,10 @@ const EVENT_ID = 'christmas-eve-maple-lantern'
 const event = festivalEvents.find((e) => e.id === EVENT_ID) as FestivalEvent
 const fortune = event.fortune!
 const lantern = event.lantern!
+
+const XMAS_ID = 'christmas-day-star-lantern'
+const xmas = festivalEvents.find((e) => e.id === XMAS_ID) as FestivalEvent
+const xmasGift = xmas.gift!
 
 const d = (y: number, m: number, day: number, h = 12, min = 0): Date =>
   new Date(y, m - 1, day, h, min)
@@ -145,6 +150,112 @@ describe('与冬至并列', () => {
     expect(html).toContain('平安夜 · 枫灯寄愿')
     expect(html).toContain('冬至 · 数九 · 送暖')
     expect(html).toContain('季节性节日')
+  })
+})
+
+describe('圣诞礼物：拆开前密封、拆开后显示', () => {
+  const now = d(2026, 12, 25, 20, 0)
+
+  it('密封时页面里没有任何礼物内容', () => {
+    const html = render(
+      <EventGift event={xmas} gift={xmasGift} today="2026-12-25" now={now} store={memoryStore()} />,
+    )
+    expect(html).toContain('盒子还系着缎带')
+    for (const item of xmasGift.gifts) {
+      expect(html).not.toContain(item.label)
+      expect(html).not.toContain(item.verse)
+    }
+  })
+
+  it('拆开之后显示当天那份礼物，按钮变为已拆', () => {
+    const store = memoryStore()
+    const result = openGift([], '2026-12-25', xmasGift.gifts.length, now)
+    writeGiftEntries(store, XMAS_ID, result.entries)
+
+    const html = render(
+      <EventGift event={xmas} gift={xmasGift} today="2026-12-25" now={now} store={store} />,
+    )
+    const item = xmasGift.gifts[result.entry!.index]
+    expect(html).toContain(item.label)
+    expect(html).toContain(item.verse)
+    expect(html).toContain('今日已拆')
+    expect(html).not.toContain('盒子还系着缎带')
+  })
+
+  it('活动结束后只陈列往期礼物，不再提供拆礼物按钮', () => {
+    const store = memoryStore()
+    writeGiftEntries(store, XMAS_ID, [{ date: '2026-12-25', index: 0, at: '2026-12-25T12:00:00.000Z' }])
+    const html = render(
+      <EventGift
+        event={xmas}
+        gift={xmasGift}
+        today="2026-12-26"
+        now={d(2026, 12, 26, 9, 0)}
+        locked
+        store={store}
+      />,
+    )
+    expect(html).toContain(xmasGift.gifts[0].label)
+    expect(html).not.toContain(xmasGift.action)
+  })
+})
+
+describe('圣诞节页面显示', () => {
+  const now = d(2026, 12, 25, 20, 0)
+
+  const expectFullPage = (html: string): void => {
+    expect(html).toContain('圣诞节')
+    expect(html).toContain('星灯赠礼')
+    expect(html).toContain(xmas.blessing!)
+    expect(html).toContain('images/events/christmas-day-hero.webp')
+    expect(html).toContain(xmas.lantern!.title)
+    expect(html).toContain(xmasGift.title)
+    expect(html).toContain(xmas.fortune!.title)
+    expect(html).toContain(xmas.wish!.title)
+    expect(html).toContain('圣诞夜的赠言')
+    expect(html).toContain('正在进行')
+  }
+
+  it('PC 端：主视觉、点灯、礼物、祝签、心愿、圣诞信齐全，挂七盏灯', () => {
+    const html = render(
+      <EventPanel event={xmas} now={now} today="2026-12-25" compact={false} locked={false} store={memoryStore()} />,
+    )
+    expectFullPage(html)
+    expect(countLanterns(html)).toBe(7)
+  })
+
+  it('手机端：同样的内容齐全，挂五盏灯', () => {
+    const html = render(
+      <EventPanel event={xmas} now={now} today="2026-12-25" compact locked={false} store={memoryStore()} />,
+    )
+    expectFullPage(html)
+    expect(countLanterns(html)).toBe(5)
+  })
+
+  it('圣诞签的抬头是圣诞签，不沿用平安签文案', () => {
+    const sealed = render(
+      <EventFortune event={xmas} fortune={xmas.fortune!} today="2026-12-25" now={now} store={memoryStore()} />,
+    )
+    expect(sealed).toContain('圣诞夜 · 今日圣诞签')
+    expect(sealed).not.toContain('平安签')
+
+    const store = memoryStore()
+    writeFortuneEntries(store, XMAS_ID, [{ date: '2026-12-25', index: 0, at: '' }])
+    const opened = render(
+      <EventFortune event={xmas} fortune={xmas.fortune!} today="2026-12-25" now={now} store={store} />,
+    )
+    expect(opened).toContain('今日圣诞签')
+    expect(opened).not.toContain('平安签')
+  })
+
+  it('12 月 25 日：活动页与首页入口都出现圣诞节', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(d(2026, 12, 25, 20, 0))
+    const page = render(<Events />)
+    expect(page).toContain('id="' + XMAS_ID + '"')
+    expect(page).toContain('id="dongzhi"')
+    const home = render(<EventEntries />)
+    expect(home).toContain('圣诞节 · 星灯赠礼')
   })
 })
 

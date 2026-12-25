@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { festivalEvents, festivalKindLabel, festivalKindOf } from '../data/events'
 import type { FestivalEvent } from '../data/events'
 import EventFortune from '../components/EventFortune'
+import EventGift from '../components/EventGift'
 import EventLantern from '../components/EventLantern'
 import EventSlip from '../components/EventSlip'
 import EventWish from '../components/EventWish'
@@ -333,6 +334,17 @@ export function EventPanel({
           today={today}
           now={now}
           compact={compact}
+          locked={locked}
+          store={kv}
+        />
+      )}
+
+      {event.gift && (
+        <EventGift
+          event={event}
+          gift={event.gift}
+          today={today}
+          now={now}
           locked={locked}
           store={kv}
         />

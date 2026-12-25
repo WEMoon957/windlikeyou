@@ -5,7 +5,8 @@
  * - 每个活动、每种记录各占一个键：qf-rk:event:<活动 id>:<槽位>（沿用站点 qf-rk: 前缀，
  *   与游戏存档 qf-game: 完全隔离）；
  * - 冬至消寒签继续用旧键 qf-rk:event:dongzhi 与旧结构 { drawn, lastDate }，这里只读不迁；
- * - 平安夜的三种记录分别是 :light / :fortune / :wish，互不覆盖，也不碰冬至的键。
+ * - 节日的记录按槽位分开：:light（点灯）/ :fortune（祝签）/ :gift（礼物）/ :wish（心愿），
+ *   互不覆盖，也不碰冬至的键。
  *
  * 全部函数都是纯函数或「存储适配器 + 纯逻辑」，方便单测注入内存存储。
  */
@@ -13,7 +14,7 @@ import { festivalStorageKey } from '../data/events'
 import { pickBySeed } from './festival'
 import { safeGetItem, safeSetItem } from './storage'
 
-export type EventSlot = 'light' | 'fortune' | 'wish'
+export type EventSlot = 'light' | 'fortune' | 'wish' | 'gift'
 
 /** 活动记录键：qf-rk:event:<活动 id>:<槽位> */
 export const eventSlotKey = (eventId: string, slot: EventSlot): string =>
@@ -128,71 +129,114 @@ export const writeLightEntries = (
   entries: readonly LightEntry[],
 ): boolean => store.setItem(eventSlotKey(eventId, 'light'), JSON.stringify({ entries }))
 
-/* ---------- 节日祝签 ---------- */
+/* ---------- 每日一抽：祝签与礼物共用同一套结构 ---------- */
 
-export interface FortuneEntry {
+/** 每天一条、按日期确定性取下标的记录 */
+export interface DailyDrawEntry {
   /** 本地自然日 YYYY-MM-DD */
   date: string
-  /** 签池下标 */
+  /** 池内下标 */
   index: number
   /** 抽取时刻（ISO 字符串，仅作纪念） */
   at: string
 }
 
-export function parseFortuneEntries(raw: string | null): FortuneEntry[] {
-  return parseEntries<FortuneEntry>(raw, (item) => {
+export function parseDailyDrawEntries(raw: string | null): DailyDrawEntry[] {
+  return parseEntries<DailyDrawEntry>(raw, (item) => {
     if (!isDateKey(item.date) || !isIndex(item.index)) return null
     return { date: item.date, index: item.index, at: typeof item.at === 'string' ? item.at : '' }
   })
 }
 
-export interface FortuneResult {
-  entries: FortuneEntry[]
-  entry: FortuneEntry | null
-  /** 今天已经抽过：这次点击不产生新记录 */
+export interface DailyDrawResult {
+  entries: DailyDrawEntry[]
+  entry: DailyDrawEntry | null
+  /** 今天已经抽过 / 拆过：这次点击不产生新记录 */
   alreadyDrawn: boolean
 }
 
-/** 抽签：每个本地自然日最多一次，重复点击原样返回已有结果 */
-export function drawFortune(
-  entries: readonly FortuneEntry[],
+/** 每个本地自然日最多一次：当天已有记录就原样返回，否则按日期种子取下标 */
+export function drawDaily(
+  entries: readonly DailyDrawEntry[],
   today: string,
   poolSize: number,
   now: Date,
-): FortuneResult {
+): DailyDrawResult {
   const existing = entries.find((e) => e.date === today)
   if (existing) return { entries: [...entries], entry: existing, alreadyDrawn: true }
   if (poolSize <= 0) return { entries: [...entries], entry: null, alreadyDrawn: false }
   const pool = Array.from({ length: poolSize }, (_, i) => i)
   const index = pickBySeed(pool, seedForDate(today)) ?? 0
-  const entry: FortuneEntry = { date: today, index, at: now.toISOString() }
+  const entry: DailyDrawEntry = { date: today, index, at: now.toISOString() }
   return { entries: [...entries, entry], entry, alreadyDrawn: false }
 }
 
-export type FortuneViewState = 'sealed' | 'revealed'
+export type DailyViewState = 'sealed' | 'revealed'
 
-export interface FortuneView {
-  state: FortuneViewState
-  entry: FortuneEntry | null
+export interface DailyView {
+  state: DailyViewState
+  entry: DailyDrawEntry | null
 }
 
 /**
- * 祝签的展示状态：今天没抽过就是 sealed。
- * sealed 时组件拿不到签文——签文只在 revealed 分支里按 entry.index 去签池取。
+ * 展示状态：今天没有记录就是 sealed。
+ * sealed 时组件拿不到内容——签文与礼物只在 revealed 分支里按 entry.index 去池里取。
  */
-export function fortuneView(entries: readonly FortuneEntry[], today: string): FortuneView {
+export function dailyView(entries: readonly DailyDrawEntry[], today: string): DailyView {
   const entry = entries.find((e) => e.date === today) ?? null
   return entry ? { state: 'revealed', entry } : { state: 'sealed', entry: null }
 }
 
+const readDaily = (store: KeyValueStore, eventId: string, slot: EventSlot): DailyDrawEntry[] =>
+  parseDailyDrawEntries(store.getItem(eventSlotKey(eventId, slot)))
+
+const writeDaily = (
+  store: KeyValueStore,
+  eventId: string,
+  slot: EventSlot,
+  entries: readonly DailyDrawEntry[],
+): boolean => store.setItem(eventSlotKey(eventId, slot), JSON.stringify({ entries }))
+
+/* ---------- 节日祝签（:fortune） ---------- */
+
+export type FortuneEntry = DailyDrawEntry
+export type FortuneResult = DailyDrawResult
+export type FortuneViewState = DailyViewState
+export type FortuneView = DailyView
+
+export const parseFortuneEntries = parseDailyDrawEntries
+/** 抽签：每个本地自然日最多一次，重复点击原样返回已有结果 */
+export const drawFortune = drawDaily
+export const fortuneView = dailyView
+
 export const readFortuneEntries = (store: KeyValueStore, eventId: string): FortuneEntry[] =>
-  parseFortuneEntries(store.getItem(eventSlotKey(eventId, 'fortune')))
+  readDaily(store, eventId, 'fortune')
 
 export const writeFortuneEntries = (
   store: KeyValueStore,
   eventId: string,
   entries: readonly FortuneEntry[],
-): boolean => store.setItem(eventSlotKey(eventId, 'fortune'), JSON.stringify({ entries }))
+): boolean => writeDaily(store, eventId, 'fortune', entries)
+
+/* ---------- 圣诞礼物（:gift） ---------- */
+
+export type GiftEntry = DailyDrawEntry
+export type GiftResult = DailyDrawResult
+export type GiftView = DailyView
+
+export const parseGiftEntries = parseDailyDrawEntries
+/** 拆礼物：每个本地自然日最多拆一份，重复点击原样返回已有结果 */
+export const openGift = drawDaily
+export const giftView = dailyView
+
+export const readGiftEntries = (store: KeyValueStore, eventId: string): GiftEntry[] =>
+  readDaily(store, eventId, 'gift')
+
+export const writeGiftEntries = (
+  store: KeyValueStore,
+  eventId: string,
+  entries: readonly GiftEntry[],
+): boolean => writeDaily(store, eventId, 'gift', entries)
 
 /* ---------- 今夜心愿 ---------- */
 
@@ -320,6 +364,7 @@ export function hasEventRecords(store: KeyValueStore, eventId: string): boolean 
   return (
     readLightEntries(store, eventId).length > 0 ||
     readFortuneEntries(store, eventId).length > 0 ||
+    readGiftEntries(store, eventId).length > 0 ||
     readWishes(store, eventId).length > 0 ||
     readLegacyDraws(store, eventId).drawn.length > 0
   )
