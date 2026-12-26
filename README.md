@@ -41,6 +41,97 @@
   </tr>
 </table>
 
+### 剧情关键插画
+
+互动剧情中的关键情节美术，按故事推进顺序展示。
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-wusheng-panorama.webp" alt="无声之城全景" width="100%" />
+      <br /><strong>无声之城</strong>
+      <br /><sub>十二年不闻乐声的枫国王城</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-luofeng-ambush.webp" alt="落枫山伏击" width="100%" />
+      <br /><strong>落枫山伏击</strong>
+      <br /><sub>黑影合围，李俊颖遭遇袭击</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-black-qi.webp" alt="黑气侵体" width="100%" />
+      <br /><strong>黑气侵体</strong>
+      <br /><sub>体内异象与未解的封印</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-ruokui-lingxi.webp" alt="若葵察觉异常灵息" width="100%" />
+      <br /><strong>异常灵息</strong>
+      <br /><sub>若葵发现黑气并非寻常妖气</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-half-maple.webp" alt="半片枫叶印记" width="100%" />
+      <br /><strong>半片枫叶</strong>
+      <br /><sub>连接落枫山与十二年前的线索</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-qin-unveil.webp" alt="掀开白布的古琴" width="100%" />
+      <br /><strong>摘星台古琴</strong>
+      <br /><sub>琴身浮现暗红色半叶纹路</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-xuanxiao-vision.webp" alt="十二年前的幻象" width="100%" />
+      <br /><strong>十二年前的幻象</strong>
+      <br /><sub>祭坛、黑甲士兵与模糊的女人</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-ruokui-string.webp" alt="断琴弦与红绳" width="100%" />
+      <br /><strong>断琴弦与红绳</strong>
+      <br /><sub>若葵隐藏多年的旧物</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-stone-gate-open.webp" alt="缓缓开启的石门" width="100%" />
+      <br /><strong>禁地石门</strong>
+      <br /><sub>沉睡十二年的石门终于开启</sub>
+    </td>
+  </tr>
+</table>
+
+### 章节封面与结局画面
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/chapters/cover-wusheng.svg" alt="无声之城章节封面" width="100%" />
+      <br /><strong>《无声之城》</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/chapters/cover-zhaixing.webp" alt="摘星台的琴章节封面" width="100%" />
+      <br /><strong>《摘星台的琴》</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/endings/ending-qin-echo.webp" alt="结局：琴音已响" width="100%" />
+      <br /><strong>结局：琴音已响</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/endings/ending-gate-opens.webp" alt="结局：石门之前" width="100%" />
+      <br /><strong>结局：石门之前</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/endings/ending-sealed-terrace.webp" alt="结局：封锁的摘星台" width="100%" />
+      <br /><strong>结局：封锁的摘星台</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/endings/ending-ruyi-lamp.webp" alt="结局：如意坊的灯亮到天明" width="100%" />
+      <br /><strong>结局：如意坊的灯</strong>
+    </td>
+  </tr>
+</table>
+
 
 > 当前线上站点仍以 **local 模式**运行（纯前端、数据存 localStorage）；
 > 真实后端已实现并通过测试，切换开关见 [「两种运行模式」](#两种运行模式)。
