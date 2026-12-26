@@ -6,6 +6,42 @@
 - **游戏部分**（`src/game`）：数据驱动的视觉小说引擎，第一个可玩章节《无声之城》。
 - **服务端**（`server`）：会话、玩家数据、剧情引擎、作者内容管理与资产系统的真实后端。
 
+## 视觉效果预览
+
+以下为仓库中已提交的站点插画、游戏场景与人物美术资产。它们用于展示项目的视觉方向；实际页面布局与交互请以运行中的站点为准。
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/images/scenes/home-maple.webp" alt="枫国世界主视觉" width="100%" />
+      <br /><strong>枫国世界</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/images/scenes/ruyi-workshop.webp" alt="如意坊场景" width="100%" />
+      <br /><strong>如意坊</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/images/scenes/tingyu-palace.webp" alt="听雨殿场景" width="100%" />
+      <br /><strong>听雨殿</strong>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="public/game-assets/backgrounds/bg-zhaixing-qinroom.webp" alt="摘星台琴室游戏背景" width="100%" />
+      <br /><strong>摘星台琴室</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/game-assets/illustrations/ill-stone-gate-open.webp" alt="禁地石门开启插画" width="100%" />
+      <br /><strong>禁地石门</strong>
+    </td>
+    <td align="center" width="33%">
+      <img src="public/images/characters/mi-linna.webp" alt="芈琳娜人物立绘" width="100%" />
+      <br /><strong>芈琳娜</strong>
+    </td>
+  </tr>
+</table>
+
+
 > 当前线上站点仍以 **local 模式**运行（纯前端、数据存 localStorage）；
 > 真实后端已实现并通过测试，切换开关见 [「两种运行模式」](#两种运行模式)。
 
