@@ -8,8 +8,9 @@
  * 说明：solstice 是数九的起点（冬至当天）。冬至在 12 月 21 日或 22 日，
  * 跨年会有一天的偏差，开发者可按当年实际日期调整这一项。
  *
- * 分类：kind 缺省按 solar_term（二十四节气）处理，旧活动不必补字段。
- * 平安夜是节日特别企划，不是节气，用 seasonal_festival 标出，页面据此与节气区分展示。
+ * 分类：所有活动统一归入「节日活动」集合，不再细分节气 / 传统 / 季节性等类别。
+ * 活动之间只靠 id、展示窗口与内容本身区分；页面徽标与首页入口统一展示 FESTIVAL_CATEGORY。
+ * 元旦窗口为每年 01-01 当天：12 月显示即将开始，1 月 1 日当天自动成为进行中活动并上线。
  */
 
 export interface FestivalFact {
@@ -46,21 +47,8 @@ export interface FestivalLetter {
   }
 }
 
-/**
- * 活动类别。二十四节气只有二十四个，节日活动不能混进节气计数：
- * - solar_term：二十四节气
- * - traditional_festival：传统节日
- * - seasonal_festival：季节性节日
- * - special_event：特别活动
- */
-export type FestivalKind = 'solar_term' | 'traditional_festival' | 'seasonal_festival' | 'special_event'
-
-export const festivalKindLabel: Record<FestivalKind, string> = {
-  solar_term: '二十四节气',
-  traditional_festival: '传统节日',
-  seasonal_festival: '季节性节日',
-  special_event: '特别活动',
-}
+/** 所有节日活动统一使用的集合名称（页面徽标 / 首页入口 / 活动页共用，不再细分活动类别） */
+export const FESTIVAL_CATEGORY = '节日活动'
 
 /** 点亮枫灯：每日一次，点亮后给出一段祝语并留下一条纪念记录 */
 export interface FestivalLantern {
@@ -132,8 +120,6 @@ export interface FestivalEvent {
   window: { from: string; to: string }
   /** 数九起点（MM-DD）；不填则不启用数九玩法 */
   solstice?: string
-  /** 活动类别；缺省按二十四节气处理 */
-  kind?: FestivalKind
   /** 头图（相对站点根目录） */
   image: string
   imageAlt: string
@@ -209,7 +195,6 @@ export const festivalEvents: FestivalEvent[] = [
   },
   {
     id: 'christmas-eve-maple-lantern',
-    kind: 'seasonal_festival',
     name: '平安夜',
     kicker: '四时节气 · 节日特别企划',
     title: '枫灯寄愿',
@@ -284,7 +269,6 @@ export const festivalEvents: FestivalEvent[] = [
   },
   {
     id: 'christmas-day-star-lantern',
-    kind: 'seasonal_festival',
     name: '圣诞节',
     kicker: '四时节气 · 节日特别企划',
     title: '星灯赠礼',
@@ -374,10 +358,82 @@ export const festivalEvents: FestivalEvent[] = [
       },
     },
   },
+  {
+    id: 'new-year-day',
+    name: '元旦',
+    kicker: '岁时 · 一元复始',
+    title: '岁启新元',
+    window: { from: '01-01', to: '01-01' },
+    image: 'images/events/new-year-hero.jpg',
+    imageAlt:
+      '枫国新岁元旦的黎明：覆雪的中式宫殿群矗立山巅，金色朝阳从云海升起，檐下悬着朱红灯笼，前景是覆雪的红梅与枫枝',
+    blessing: '愿旧岁风霜皆成序章，新岁晨光所照，皆是坦途。',
+    cta: { label: '进入活动', target: 'lantern' },
+    paragraphs: [
+      '元旦不是枫国的节气。二十四节气照旧是二十四个，一个不多，一个不少——这一日只是岁序翻过旧页，枫国人推开新门的日子。',
+      '传说枫国旧俗，元旦天亮前，家家把檐下最后一盏旧灯取下，换上新糊的红纸灯。灯亮起来的时候，要对身边的人说一句「新岁安好」；旧年的风雪便留在门外，不再跟人进屋。',
+      '如意坊的青灯这一日也亮得早。若葵说，新岁不求事事圆满，只愿每个人写下的心愿，都能在往后的日子里慢慢长成。',
+    ],
+    facts: [
+      { label: '类别', value: '岁时节日 · 非二十四节气' },
+      { label: '日期', value: '每年公历 1 月 1 日' },
+      { label: '习俗', value: '换新灯 · 抽新岁签 · 写新岁信' },
+      { label: '寓意', value: '一元复始，万象更新' },
+    ],
+    lantern: {
+      title: '点亮新岁的第一盏枫灯',
+      desc: '枫国的元旦，家家把檐下的旧灯换成新糊的红纸灯。点亮一盏，是替自己、也替所念之人道一句「新岁安好」。今日每人只点一次，灯会替你亮到天亮。',
+      action: '点亮新岁枫灯',
+      litAction: '新岁灯已点亮',
+      keepsake: '岁启新元 · 元旦纪念',
+      blessings: [
+        '新岁第一盏灯已为你点亮。愿旧年的风雪留在门外，今岁的晨光落在你肩上。',
+        '灯换新纸，岁换新章。愿你走过的路都有回响，所念之人皆在身旁。',
+        '愿新岁的每一个清晨，都有一盏灯替你照见前路，也照见归途。',
+        '旧岁已尽，新岁初启。愿你心里那点未凉的光，陪你走过一整个春天。',
+        '愿你在新的一年里，所求皆有回音，所行皆是坦途。',
+        '一盏新灯，一句新岁安好。愿你今年提起的事，都能笑着说完。',
+        '愿新岁的风把旧年的尘轻轻吹散，留下的都是值得的人与事。',
+      ],
+    },
+    fortune: {
+      title: '抽一支新岁签',
+      desc: '元旦的签只在这一日开。签封着，拆开之前谁也不知道写的是什么；每人每日只拆一支，拆过的签会留在这台设备上。',
+      action: '抽今日的新岁签',
+      drawnAction: '今日已抽',
+      mark: '元',
+      slipLabel: '今日新岁签',
+      sealedLabel: '元旦 · 今日新岁签',
+      sealedWish: '抽一支，看看新岁的第一支签写的是什么。',
+      draws: [
+        { label: '启元', verse: '一元复始，万象更新', wish: '愿新岁第一天，就有一件小事值得你欢喜。' },
+        { label: '晨光', verse: '雪尽日出，檐角先明', wish: '愿你往后的路，越走越亮堂。' },
+        { label: '长明', verse: '灯换新纸，心火不熄', wish: '愿你去年的那点热爱，今年还在。' },
+        { label: '归途', verse: '风从旧岁来，人向新岁去', wish: '愿你无论走多远，都有人等你回家。' },
+        { label: '故人', verse: '岁序更新，故人如旧', wish: '愿你惦念的人，今年仍能常常见面。' },
+        { label: '新章', verse: '旧页已合，新墨初干', wish: '愿你未写完的故事，今年都有好下文。' },
+        { label: '山海', verse: '山海不远，来日方长', wish: '愿你今年想去的地方，都能成行。' },
+        { label: '长安', verse: '岁岁常欢，万事胜意', wish: '愿你和身边的人，一年到头平平安安。' },
+      ],
+    },
+    wish: {
+      title: '新岁心愿',
+      desc: '写下新岁的一个心愿。心愿只留在这台设备上，不会上传，也不与剧情存档相连。',
+      placeholder: '愿新岁……',
+      maxLength: 60,
+      emptyText: '还没有心愿。写下一句，它会留在这台设备上。',
+    },
+    letter: {
+      title: '写一封新岁信',
+      desc: '新岁第一天，总有一句话想递给某个人。如意坊可以代写；收信人由你挑，落款写不写都行，信会留在这台设备上。',
+      action: '去如意坊写一封',
+      prefill: {
+        title: '新岁启封',
+        body: '新岁安好。\n\n旧岁的风雪已经落在身后，今日晨光初起，万象更新。\n\n愿你新岁平安顺遂，所念皆有回响。\n\n——',
+      },
+    },
+  },
 ]
-
-/** 活动类别：缺省按二十四节气处理（向后兼容旧活动数据） */
-export const festivalKindOf = (event: FestivalEvent): FestivalKind => event.kind ?? 'solar_term'
 
 /** 活动在本地存储中的键（与站点既有 qf-rk: 前缀一致，与游戏数据 qf-game: 隔离） */
 export const festivalStorageKey = (eventId: string): string => `qf-rk:event:${eventId}`

@@ -84,6 +84,12 @@ describe('展示窗口', () => {
     expect(daysUntilWindow(d(2026, 12, 20), '12-18')).toBe(363)
     expect(daysUntilWindow(d(2026, 12, 20), 'bad')).toBeNull()
   })
+
+  it('元旦窗口：12 月倒计时到 1 月 1 日，当天开启', () => {
+    expect(daysUntilWindow(d(2026, 12, 28), '01-01')).toBe(4)
+    expect(daysUntilWindow(d(2026, 12, 31), '01-01')).toBe(1)
+    expect(daysUntilWindow(d(2027, 1, 1), '01-01')).toBe(0)
+  })
 })
 
 describe('数九', () => {
@@ -170,6 +176,17 @@ describe('窗口三态', () => {
     expect(windowStatus(d(2026, 12, 28), '12-20', '01-05')).toBe('ongoing')
     expect(windowStatus(d(2027, 1, 10), '12-20', '01-05')).toBe('upcoming')
     expect(windowStatus(d(2026, 12, 15), '12-20', '01-05')).toBe('upcoming')
+  })
+
+  it('元旦窗口：12 月是即将开始，1 月 1 日进行中，1 月 2 日回到即将开始（明年）', () => {
+    expect(windowStatus(d(2026, 12, 28), '01-01', '01-01')).toBe('upcoming')
+    expect(windowStatus(d(2026, 12, 31), '01-01', '01-01')).toBe('upcoming')
+    expect(windowStatus(d(2027, 1, 1), '01-01', '01-01')).toBe('ongoing')
+    expect(windowStatus(d(2027, 1, 2), '01-01', '01-01')).toBe('upcoming')
+    // 从元旦开始的多日窗口同样全年按“下一次是明年元旦”处理
+    expect(windowStatus(d(2026, 12, 31), '01-01', '01-05')).toBe('upcoming')
+    expect(windowStatus(d(2027, 1, 3), '01-01', '01-05')).toBe('ongoing')
+    expect(windowStatus(d(2027, 1, 6), '01-01', '01-05')).toBe('upcoming')
   })
 
   it('窗口非法时不会误判为正在进行', () => {

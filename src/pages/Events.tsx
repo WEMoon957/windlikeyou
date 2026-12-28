@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { festivalEvents, festivalKindLabel, festivalKindOf } from '../data/events'
+import { FESTIVAL_CATEGORY, festivalEvents } from '../data/events'
 import type { FestivalEvent } from '../data/events'
 import EventFortune from '../components/EventFortune'
 import EventGift from '../components/EventGift'
@@ -92,7 +92,7 @@ export default function Events() {
 
       {others.length > 0 && (
         <section className="event-others">
-          <h2 className="event-section-title">其他节日</h2>
+          <h2 className="event-section-title">其他活动</h2>
           <ul className="event-list">
             {others.map((event) => {
               const status = windowStatus(now, event.window.from, event.window.to)
@@ -206,9 +206,7 @@ export function EventPanel({
         <div className="event-poster-text">
           <p className="event-poster-kicker">
             {event.kicker}
-            {event.kind && (
-              <span className="event-kind-chip">{festivalKindLabel[festivalKindOf(event)]}</span>
-            )}
+            <span className="event-kind-chip">{FESTIVAL_CATEGORY}</span>
           </p>
           <h1 className="event-poster-title">
             <span className="event-poster-name">{event.name}</span>

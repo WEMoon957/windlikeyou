@@ -149,7 +149,7 @@ describe('与冬至并列', () => {
     const html = render(<EventEntries />)
     expect(html).toContain('平安夜 · 枫灯寄愿')
     expect(html).toContain('冬至 · 数九 · 送暖')
-    expect(html).toContain('季节性节日')
+    expect(html).toContain('节日活动')
   })
 })
 

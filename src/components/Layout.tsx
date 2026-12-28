@@ -7,7 +7,7 @@ const LINKS = [
   { to: '/characters', label: '人物志' },
   { to: '/lore', label: '枫国秘闻' },
   { to: '/history', label: '历史大事件' },
-  { to: '/events', label: '节气' },
+  { to: '/events', label: '活动' },
   { to: '/ruyi', label: '如意坊' },
   { to: '/game', label: '互动游戏' },
 ]

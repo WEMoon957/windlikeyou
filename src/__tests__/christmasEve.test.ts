@@ -6,7 +6,7 @@
  * 活动结束后记录保留。页面显示（PC / 手机端）在 eventView.test.tsx。
  */
 import { describe, expect, it } from 'vitest'
-import { festivalEvents, festivalKindOf } from '../data/events'
+import { FESTIVAL_CATEGORY, festivalEvents } from '../data/events'
 import type { FestivalEvent } from '../data/events'
 import { ongoingEvents, selectPromoEvent } from '../lib/eventPromo'
 import {
@@ -74,12 +74,10 @@ const withTz = (tz: string, fn: () => void): void => {
 }
 
 describe('活动数据', () => {
-  it('是独立的节日特别企划，不是节气', () => {
-    expect(event.kind).toBe('seasonal_festival')
-    expect(festivalKindOf(event)).toBe('seasonal_festival')
-    // 二十四节气没有被改动：数据里仍然只有冬至一项节气活动
-    const solarTerms = festivalEvents.filter((e) => festivalKindOf(e) === 'solar_term')
-    expect(solarTerms.map((e) => e.id)).toEqual([DONGZHI_ID])
+  it('归入统一的「节日活动」集合，不再细分活动类别', () => {
+    expect(FESTIVAL_CATEGORY).toBe('节日活动')
+    expect('kind' in event).toBe(false)
+    expect(festivalEvents.every((e) => !('kind' in e))).toBe(true)
   })
 
   it('窗口就是 12 月 24 日当天', () => {

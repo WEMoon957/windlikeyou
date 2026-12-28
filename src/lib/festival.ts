@@ -78,6 +78,9 @@ export function windowStatus(now: Date, from: string, to: string): WindowStatus 
   const end = monthDayToDayOfYear(to, year)
   if (start === null || end === null) return 'ended'
   const doy = dayOfYear(now)
+  // 从元旦开始的窗口（如 01-01 当天或 01-01 → 01-05）：本年度窗口结束后，
+  // 下一次开启就在明年元旦，因此剩余日子都应视为“即将开始”，而不是“已结束”。
+  if (start === 1) return 'upcoming'
   if (start <= end) return doy < start ? 'upcoming' : 'ended'
   // 跨年窗口：不在窗口内的日子一定还没到今年的起点
   return 'upcoming'

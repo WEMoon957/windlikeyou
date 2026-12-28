@@ -5,7 +5,7 @@
  */
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { festivalEvents, festivalKindLabel, festivalKindOf } from '../data/events'
+import { FESTIVAL_CATEGORY, festivalEvents } from '../data/events'
 import { ongoingEvents } from '../lib/eventPromo'
 import { formatWindowLabel } from '../lib/festival'
 
@@ -16,10 +16,10 @@ export default function EventEntries() {
   if (active.length === 0) return null
 
   return (
-    <nav className="cover-events" aria-label="正在进行的节日活动">
+    <nav className="cover-events" aria-label="正在进行的活动">
       {active.map((event) => (
         <Link className="cover-event" to={`/events#${event.id}`} key={event.id}>
-          <span className="cover-event-kicker">{festivalKindLabel[festivalKindOf(event)]}</span>
+          <span className="cover-event-kicker">{FESTIVAL_CATEGORY}</span>
           <span className="cover-event-name">
             {event.name} · {event.title}
           </span>
