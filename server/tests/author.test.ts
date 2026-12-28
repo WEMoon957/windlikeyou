@@ -354,7 +354,7 @@ describe('作者内容管理', () => {
     expect(audit.rows.map((r) => r.action)).toContain('publish')
   })
 
-  it('章节状态流转：draft → pending_author → approved → published → retired，非法流转 400', async () => {
+  it('章节状态流转：draft → pending_author → approved；approved → published 必须通过发布校验并生成版本快照', async () => {
     const author = await createRoleClient(ctx, 'author')
     await createDraftChapter('ch-flow')
 
@@ -365,7 +365,7 @@ describe('作者内容管理', () => {
     expect(skipped.status).toBe(400)
     expect(errorCode(skipped)).toBe('INVALID_STATUS_TRANSITION')
 
-    for (const status of ['pending_author', 'approved', 'published', 'retired']) {
+    for (const status of ['pending_author', 'approved']) {
       const res = await author.request('POST', '/api/game/author/chapters/ch-flow/status', {
         key: idemKey('st'),
         body: { status },
@@ -374,12 +374,193 @@ describe('作者内容管理', () => {
       expect(res.body.status).toBe(status)
     }
 
+    // 空章节通过 status 发布：必须走发布校验被拒绝，不能只改 status 上线
+    const rejected = await author.request('POST', '/api/game/author/chapters/ch-flow/status', {
+      key: idemKey('st'),
+      body: { status: 'published' },
+    })
+    expect(rejected.status).toBe(422)
+    expect(errorCode(rejected)).toBe('PUBLISH_REJECTED')
+    const stillApproved = await ctx.db.query<{ status: string; version: number }>(
+      "SELECT status, version FROM story_chapters WHERE code = 'ch-flow'",
+    )
+    expect(stillApproved.rows[0]).toEqual({ status: 'approved', version: 1 })
+
+    // 补齐可通过校验的节点后，再通过 status 发布：生成 version+1 快照与发布记录
+    await upsertNode(author, 'ch-flow', { code: 'end', type: 'chapter_end', text: '结束', status: 'approved' })
+    await upsertNode(author, 'ch-flow', {
+      code: 'open',
+      type: 'narration',
+      text: '开场',
+      entry: true,
+      status: 'approved',
+      choices: [{ code: 'go', kind: 'next', label: '继续', target: 'end' }],
+    })
+    const published = await author.request('POST', '/api/game/author/chapters/ch-flow/status', {
+      key: idemKey('st'),
+      body: { status: 'published' },
+    })
+    expect(published.status).toBe(200)
+    expect(published.body).toMatchObject({ status: 'published', version: 2, playable: true })
+    const records = await ctx.db.query<{ version: number; status: string }>(
+      `SELECT r.version, v.status FROM publish_records r
+       JOIN chapter_versions v ON v.chapter_id = (SELECT id FROM story_chapters WHERE code = 'ch-flow')
+         AND v.version = r.version
+       WHERE r.entity_id = 'ch-flow'`,
+    )
+    expect(records.rows).toEqual([{ version: 2, status: 'published' }])
+    const audit = await ctx.db.query<{ action: string }>(
+      "SELECT action FROM admin_audit_logs WHERE entity_type = 'chapter' AND entity_id = 'ch-flow' AND action = 'publish'",
+    )
+    expect(audit.rows).toHaveLength(1)
+
+    const retired = await author.request('POST', '/api/game/author/chapters/ch-flow/status', {
+      key: idemKey('st'),
+      body: { status: 'retired' },
+    })
+    expect(retired.status).toBe(200)
+    expect(retired.body.status).toBe('retired')
+
     const reopen = await author.request('POST', '/api/game/author/chapters/ch-flow/status', {
       key: idemKey('st'),
       body: { status: 'draft' },
     })
     expect(reopen.status).toBe(400)
     expect(errorCode(reopen)).toBe('INVALID_STATUS_TRANSITION')
+  })
+
+  it('已发布章节的编辑只写入 version+1 草稿，不改变线上版本；再次发布才原子提升草稿', async () => {
+    const author = await createRoleClient(ctx, 'author')
+    await createDraftChapter('ch-live-edit')
+    await upsertNode(author, 'ch-live-edit', { code: 'end', type: 'chapter_end', text: '结束', status: 'approved' })
+    await upsertNode(author, 'ch-live-edit', {
+      code: 'open',
+      type: 'narration',
+      text: '开场（线上）',
+      entry: true,
+      status: 'approved',
+      choices: [{ code: 'go', kind: 'next', label: '继续', target: 'end' }],
+    })
+
+    const firstPublish = await author.request('POST', '/api/game/author/chapters/ch-live-edit/publish', {
+      key: idemKey('pub'),
+      body: {},
+    })
+    expect(firstPublish.status).toBe(200)
+    expect(firstPublish.body.version).toBe(2)
+
+    const onlineBefore = async () =>
+      (
+        await ctx.db.query<{ text: string; status: string }>(
+          `SELECT n.text, n.status FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+           WHERE c.code = 'ch-live-edit' AND n.version = 2 AND n.code = 'open'`,
+        )
+      ).rows[0]
+    expect(await onlineBefore()).toEqual({ text: '开场（线上）', status: 'published' })
+
+    // 发布后编辑：不显式传 status 也绝不能改动线上 version 2
+    const edited = await upsertNode(author, 'ch-live-edit', {
+      code: 'open',
+      type: 'narration',
+      text: '开场（草稿修改）',
+      entry: true,
+      choices: [{ code: 'go', kind: 'next', label: '继续', target: 'end' }],
+    })
+    expect(edited.status).toBe(200)
+    expect(edited.body.status).toBe('draft')
+
+    const chapterAfterEdit = await ctx.db.query<{ version: number; status: string }>(
+      "SELECT version, status FROM story_chapters WHERE code = 'ch-live-edit'",
+    )
+    expect(chapterAfterEdit.rows[0]).toEqual({ version: 2, status: 'published' })
+    expect(await onlineBefore()).toEqual({ text: '开场（线上）', status: 'published' })
+
+    const draftRows = await ctx.db.query<{ version: number; code: string; text: string; status: string }>(
+      `SELECT n.version, n.code, n.text, n.status FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+       WHERE c.code = 'ch-live-edit' AND n.version = 3 ORDER BY n.code`,
+    )
+    expect(draftRows.rows).toEqual([
+      { version: 3, code: 'end', text: '结束', status: 'published' },
+      { version: 3, code: 'open', text: '开场（草稿修改）', status: 'draft' },
+    ])
+    const draftVersion = await ctx.db.query<{ status: string }>(
+      `SELECT v.status FROM chapter_versions v JOIN story_chapters c ON c.id = v.chapter_id
+       WHERE c.code = 'ch-live-edit' AND v.version = 3`,
+    )
+    expect(draftVersion.rows[0].status).toBe('draft')
+
+    // 草稿含 draft 节点时发布被拒绝，线上版本保持不变
+    const rejected = await author.request('POST', '/api/game/author/chapters/ch-live-edit/publish', {
+      key: idemKey('pub'),
+      body: {},
+    })
+    expect(rejected.status).toBe(422)
+    expect(errorCode(rejected)).toBe('PUBLISH_REJECTED')
+    expect((await onlineBefore()).text).toBe('开场（线上）')
+
+    // 把草稿节点改为 approved 后再次发布：提升为 version 3，version 2 线上内容保持不变
+    await upsertNode(author, 'ch-live-edit', {
+      code: 'open',
+      type: 'narration',
+      text: '开场（草稿修改）',
+      entry: true,
+      status: 'approved',
+      choices: [{ code: 'go', kind: 'next', label: '继续', target: 'end' }],
+    })
+    const secondPublish = await author.request('POST', '/api/game/author/chapters/ch-live-edit/publish', {
+      key: idemKey('pub'),
+      body: {},
+    })
+    expect(secondPublish.status).toBe(200)
+    expect(secondPublish.body).toMatchObject({ chapterId: 'ch-live-edit', version: 3, nodeCount: 2 })
+
+    const onlineV2 = await ctx.db.query<{ text: string; status: string }>(
+      `SELECT n.text, n.status FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+       WHERE c.code = 'ch-live-edit' AND n.version = 2 AND n.code = 'open'`,
+    )
+    expect(onlineV2.rows[0]).toEqual({ text: '开场（线上）', status: 'published' })
+    const onlineV3 = await ctx.db.query<{ text: string; status: string }>(
+      `SELECT n.text, n.status FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+       WHERE c.code = 'ch-live-edit' AND n.version = 3 AND n.code = 'open'`,
+    )
+    expect(onlineV3.rows[0]).toEqual({ text: '开场（草稿修改）', status: 'published' })
+    const versions = await ctx.db.query<{ version: number; status: string; node_count: number }>(
+      `SELECT v.version, v.status, v.node_count FROM chapter_versions v JOIN story_chapters c ON c.id = v.chapter_id
+       WHERE c.code = 'ch-live-edit' ORDER BY v.version`,
+    )
+    expect(versions.rows).toEqual([
+      { version: 1, status: 'draft', node_count: 0 },
+      { version: 2, status: 'published', node_count: 2 },
+      { version: 3, status: 'published', node_count: 2 },
+    ])
+    const records = await ctx.db.query<{ version: number }>(
+      "SELECT version FROM publish_records WHERE entity_id = 'ch-live-edit' ORDER BY version",
+    )
+    expect(records.rows).toEqual([{ version: 2 }, { version: 3 }])
+
+    // 再次编辑会从线上 version 3 复制出 version 4 草稿，而不是直接改 version 3
+    await upsertNode(author, 'ch-live-edit', {
+      code: 'open',
+      type: 'narration',
+      text: '开场（第三次修改）',
+      entry: true,
+      status: 'approved',
+      choices: [{ code: 'go', kind: 'next', label: '继续', target: 'end' }],
+    })
+    const onlineAfterThird = await ctx.db.query<{ version: number; text: string }>(
+      `SELECT n.version, n.text FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+       WHERE c.code = 'ch-live-edit' AND n.version = 3 AND n.code = 'open'`,
+    )
+    expect(onlineAfterThird.rows[0]).toEqual({ version: 3, text: '开场（草稿修改）' })
+    const v4 = await ctx.db.query<{ text: string }>(
+      `SELECT n.text FROM story_nodes n JOIN story_chapters c ON c.id = n.chapter_id
+       WHERE c.code = 'ch-live-edit' AND n.version = 4 AND n.code = 'open'`,
+    )
+    expect(v4.rows[0].text).toBe('开场（第三次修改）')
+    const chapterVersion = await ctx.db.query<{ version: number }>(
+      "SELECT version FROM story_chapters WHERE code = 'ch-live-edit'",
+    )
+    expect(chapterVersion.rows[0].version).toBe(3)
   })
 })
 

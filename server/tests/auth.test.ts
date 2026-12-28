@@ -237,6 +237,83 @@ describe('游客绑定账号', () => {
     expect(res.status).toBe(409)
     expect(errorCode(res)).toBe('EMAIL_IN_USE')
   })
+
+  it('绑定幂等：响应缓存不含明文 token；旧会话响应丢失后可同键同请求体重放，且不重复消费验证码', async () => {
+    const c = await guest()
+    const guestId = (await c.request('POST', '/api/game/session')).body.guestId
+    const oldGuestToken = c.token
+    const email = 'bind-replay@example.com'
+    await requestCode(email, 'bind')
+    const bindCode = lastCode(ctx)
+
+    const key = idemKey('bind-replay')
+    const body = { email, password: PASSWORD, code: bindCode }
+    const first = await c.request('POST', '/api/game/session/bind', { key, body })
+    expect(first.status).toBe(200)
+    expect(first.headers.get('x-idempotent-replay')).toBe('false')
+    expect(first.body.guestId).toBe(guestId)
+    const firstAccountToken = c.token
+    expect(firstAccountToken).toBeTruthy()
+    expect(firstAccountToken).not.toBe(oldGuestToken)
+
+    // 幂等缓存只保存 SessionDto，不保存明文 token、密码或验证码
+    const cached = await ctx.db.query<{
+      response_body: { guestId: string; account: { accountId: string; maskedEmail: string }; token?: string }
+      response_text: string
+    }>(
+      `SELECT response_body, response_body::text AS response_text
+       FROM idempotency_keys WHERE user_id = $1 AND key = $2`,
+      [guestId, key],
+    )
+    expect(cached.rows).toHaveLength(1)
+    expect(cached.rows[0].response_body.guestId).toBe(guestId)
+    expect(cached.rows[0].response_body.account.accountId).toBe(guestId)
+    expect(cached.rows[0].response_body).not.toHaveProperty('token')
+    expect(cached.rows[0].response_text).not.toContain(firstAccountToken as string)
+    expect(cached.rows[0].response_text).not.toContain(bindCode)
+    expect(cached.rows[0].response_text).not.toContain(PASSWORD)
+
+    // 旧游客 token 已撤销
+    const revoked = await createClient(ctx).request('GET', '/api/game/me/profile', {
+      headers: { authorization: `Bearer ${oldGuestToken}` },
+    })
+    expect(revoked.status).toBe(401)
+
+    // 模拟“首次响应丢失”：拿旧 token + 同 Idempotency-Key + 同请求体重试
+    const retryClient = createClient(ctx)
+    const replay = await retryClient.request('POST', '/api/game/session/bind', {
+      key,
+      body,
+      headers: { authorization: `Bearer ${oldGuestToken}` },
+    })
+    expect(replay.status).toBe(200)
+    expect(replay.headers.get('x-idempotent-replay')).toBe('true')
+    expect(replay.body.guestId).toBe(guestId)
+    expect(replay.body.account.accountId).toBe(guestId)
+    expect(retryClient.token).toBeTruthy()
+    expect(retryClient.token).not.toBe(oldGuestToken)
+    // 重放签发的新账号会话可用，原首次账号会话未被误撤销
+    expect((await retryClient.request('GET', '/api/game/me/profile')).body.guestId).toBe(guestId)
+    const firstAccount = await createClient(ctx).request('GET', '/api/game/me/profile', {
+      headers: { authorization: `Bearer ${firstAccountToken}` },
+    })
+    expect(firstAccount.status).toBe(200)
+
+    // 旧 token 不能用于“新的绑定请求”：只有已完成的同键同请求体才允许重放
+    const newBind = await createClient(ctx).request('POST', '/api/game/session/bind', {
+      key: idemKey('bind-new'),
+      body,
+      headers: { authorization: `Bearer ${oldGuestToken}` },
+    })
+    expect(newBind.status).toBe(401)
+    expect(errorCode(newBind)).toBe('AUTH_REQUIRED')
+
+    // 已持有有效账号会话时同键同请求体重试同样重放
+    const viaAccount = await c.request('POST', '/api/game/session/bind', { key, body })
+    expect(viaAccount.status).toBe(200)
+    expect(viaAccount.headers.get('x-idempotent-replay')).toBe('true')
+    expect(viaAccount.body.guestId).toBe(guestId)
+  })
 })
 
 describe('找回密码', () => {

@@ -385,11 +385,22 @@ export async function loadSave(
       )
 
       if (chapterId && chapterVersion) {
+        // 保留已有 completed 状态（读档到结局节点后仍可重玩已通关章节）；
+        // 未完成过的章节才记为 in_progress，并同步 last_node_id。
         await scope.query(
           `INSERT INTO player_progress (user_id, chapter_id, chapter_version, status, last_node_id)
            VALUES ($1, $2, $3, 'in_progress', $4)
            ON CONFLICT (user_id, chapter_id, chapter_version) DO UPDATE SET last_node_id = EXCLUDED.last_node_id`,
           [chapterId, chapterVersion, nodeId],
+        )
+      } else {
+        // 读取空存档：当前位置已清空，同步移除本故事遗留的 in_progress 进度，避免与当前状态不一致。
+        await scope.query(
+          `DELETE FROM player_progress pp
+           USING story_chapters c
+           JOIN stories s ON s.id = c.story_id
+           WHERE pp.user_id = $1 AND pp.chapter_id = c.id AND s.slug = $2 AND pp.status = 'in_progress'`,
+          [STORY_SLUG],
         )
       }
 

@@ -6,10 +6,12 @@ import { createRateLimiter, hashClientIp, ipKeyFactory, MINUTE } from '../../mid
 import {
   clearSessionCookie,
   isSecureRequest,
+  readSessionToken,
   requireSession,
   setSessionCookie,
 } from '../../middleware/session'
 import type { SessionMeta } from '../../middleware/session'
+import { hashToken } from '../../utils/crypto'
 import { asyncRoute, noStore } from '../../utils/http'
 import type { AppDeps, AuthedRequest } from '../../types'
 import {
@@ -19,6 +21,7 @@ import {
   login,
   logout,
   register,
+  replayBindForRevokedSession,
   requestPasswordReset,
   sendVerificationCode,
   sessionDto,
@@ -116,14 +119,37 @@ export function createAuthRouter(deps: AppDeps): Router {
   )
 
   // 游客绑定账号（对应 bindAccount，由占位升级为真实实现）
+  // 不使用 requireSession 中间件：绑定成功后旧游客会话立即撤销，响应丢失的客户端
+  // 拿旧 token 以同键同请求体重试时，需要先识别“已撤销会话对应的已完成绑定”并幂等重放。
   router.post(
     '/session/bind',
-    requireSession,
     authLimit,
     asyncRoute(async (req, res) => {
-      const auth = (req as AuthedRequest).auth
+      const auth = req.auth
       const input = BindSchema.parse(req.body)
       const key = requireIdempotencyKey(req)
+
+      if (!auth) {
+        const token = readSessionToken(req, deps.config.SESSION_COOKIE_NAME)
+        if (!token) throw new AppError('AUTH_REQUIRED', '请先进入游戏（缺少有效会话）')
+        const revoked = await deps.db.query<{ user_id: string }>(
+          `SELECT s.user_id
+           FROM user_sessions s
+           JOIN users u ON u.id = s.user_id
+           WHERE s.token_hash = $1 AND s.revoked_at IS NOT NULL
+             AND u.kind = 'account' AND u.status = 'active'
+           ORDER BY s.revoked_at DESC
+           LIMIT 1`,
+          [hashToken(token)],
+        )
+        const userId = revoked.rows[0]?.user_id
+        if (!userId) throw new AppError('AUTH_REQUIRED', '请先进入游戏（缺少有效会话）')
+        const value = await replayBindForRevokedSession(deps, { userId, ...input }, metaOf(req), key)
+        res.setHeader('X-Idempotent-Replay', 'true')
+        applySession(req, res, value)
+        return
+      }
+
       try {
         const { replay, value } = await bindGuest(
           deps,

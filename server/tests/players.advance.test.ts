@@ -211,3 +211,55 @@ describe('旧章节版本（AC-09）', () => {
     }
   }, 120_000)
 })
+
+describe('P0 多章节进度状态机', () => {
+  it('在 ch1 中途切到 ch2 后，仍可回到 ch1 从入口重新进入而不是被历史 in_progress 锁死', async () => {
+    // 把夹具中的 ch2 临时变为可玩章节（本章节测试位于文件末尾，不影响前面的“未开放章节”断言）
+    await ctx.db.query("UPDATE story_chapters SET playable = true WHERE code = 'ch2'")
+    const ch2 = (
+      await ctx.db.query<{ id: string }>("SELECT id FROM story_chapters WHERE code = 'ch2'")
+    ).rows[0]
+    const start2 = (
+      await ctx.db.query<{ id: string }>(
+        `INSERT INTO story_nodes (chapter_id, version, code, type, text, is_entry, sort_order)
+         VALUES ($1, 1, 'start2', 'narration', '第二章开场', true, 0) RETURNING id`,
+        [ch2.id],
+      )
+    ).rows[0]
+    const mid2 = (
+      await ctx.db.query<{ id: string }>(
+        `INSERT INTO story_nodes (chapter_id, version, code, type, text, is_entry, sort_order)
+         VALUES ($1, 1, 'mid2', 'chapter_end', '第二章结束', false, 1) RETURNING id`,
+        [ch2.id],
+      )
+    ).rows[0]
+    await ctx.db.query(
+      `INSERT INTO story_choices (node_id, kind, code, label, target_node_id, sort_order)
+       VALUES ($1, 'next', 'go', '继续', $2, 0)`,
+      [start2.id, mid2.id],
+    )
+
+    const c = await guest()
+    // 1) ch1 进行中（start -> mid）
+    expect((await advance(c, idemKey('ch'), body('start', { type: 'continue' }))).status).toBe(200)
+    // 2) 切到 ch2 并从入口推进到终点；全局当前位置变为 ch2
+    const inCh2 = await advance(c, idemKey('ch'), {
+      chapterId: 'ch2',
+      chapterVersion: 1,
+      nodeId: 'start2',
+      action: { type: 'continue' },
+    })
+    expect(inCh2.status).toBe(200)
+    expect(inCh2.body.node.id).toBe('mid2')
+    // 3) 回到 ch1 从入口继续：ch1 虽留有历史 in_progress，但当前位置在 ch2，不得锁死
+    const backToCh1 = await advance(c, idemKey('ch'), body('start', { type: 'continue' }))
+    expect(backToCh1.status).toBe(200)
+    expect(backToCh1.body.node.id).toBe('mid')
+    expect(backToCh1.body.state).toMatchObject({ chapterId: 'ch1', chapterVersion: 1, nodeId: 'mid' })
+
+    // 同章进行中仍不能从入口重开（AC-04 保持成立）
+    const restart = await advance(c, idemKey('ch'), body('start', { type: 'continue' }))
+    expect(restart.status).toBe(409)
+    expect(errorCode(restart)).toBe('NODE_NOT_REACHABLE')
+  })
+})

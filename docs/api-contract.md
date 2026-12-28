@@ -175,7 +175,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 
 ## 8. 历史大事件接口（公开只读，v2.1 追加）
 
-迁移见 `server/migrations/0003_historical_events.sql`（表）与 `server/migrations/0004_historical_event_media.sql`（卷首插画三列），回滚脚本在 `server/migrations/down/` 下同名 `.down.sql`；`npm run server:rollback [-- --version 0004_historical_event_media.sql]` 只允许回滚最新一个已应用迁移。
+迁移见 `server/migrations/0003_historical_events.sql`（表）与 `server/migrations/0004_historical_event_media.sql`（卷首插画三列）；`0005_p0_integrity_fixes.sql` 修复迁移记录幂等作用域（按用户唯一）并移除审计表到 `users` 的外键（审计保留 actor UUID 快照）。回滚脚本在 `server/migrations/down/` 下同名 `.down.sql`；`npm run server:rollback [-- --version <最新迁移文件名>]` 只允许回滚最新一个已应用迁移，当前需先回滚 0005 再回滚 0004/0003。
 
 表 `historical_events` 以 `code` 为对外稳定 id（即接口里的 `id`），`event_date` 为 `date`（无时区），接口一律以 `to_char(event_date, 'YYYY-MM-DD')` 的纯日期字符串返回，避免时区换算导致日期错位。软删除沿用 `deleted_at`。
 

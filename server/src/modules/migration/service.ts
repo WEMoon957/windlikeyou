@@ -170,6 +170,9 @@ async function analyze(tx: Queryable, payload: MigrationPayload): Promise<Analys
     })
   }
 
+  // 固定按槽位升序处理：重定位结果不依赖调用方传入 saves 的顺序
+  saves.sort((a, b) => a.slot - b.slot)
+
   return { fingerprint, idempotencyKey, clues, variables: payload.profile.variables, position, saves, rejected }
 }
 
@@ -246,8 +249,9 @@ async function recordFailure(
   await db.query(
     `INSERT INTO migration_records (user_id, source_guest_id, fingerprint, idempotency_key, status, error_code, error_message)
      VALUES ($1, $2, $3, $4, 'failed', $5, $6)
-     ON CONFLICT (idempotency_key) DO UPDATE SET
-       status = 'failed', error_code = EXCLUDED.error_code, error_message = EXCLUDED.error_message`,
+     ON CONFLICT (user_id, idempotency_key) DO UPDATE SET
+       status = 'failed', error_code = EXCLUDED.error_code, error_message = EXCLUDED.error_message
+     WHERE migration_records.user_id = EXCLUDED.user_id`,
     [userId, payload.sourceGuestId, fingerprint, idempotencyKey, code, message],
   )
 }
@@ -388,7 +392,9 @@ export async function commitMigration(
         let savesWritten = 0
         let conflictsSkipped = 0
         const overwrittenSlots: number[] = []
-        const occupied = new Set<number>(cloud.slots.keys())
+        // 预占全部本地槽位：重定位只能选既非云端占用、也非其他本地存档槽位的空位，
+        // 避免先处理的冲突存档抢占后续本地存档的原槽位并将其吞掉。
+        const occupied = new Set<number>([...cloud.slots.keys(), ...analysis.saves.map((save) => save.slot)])
 
         for (const save of analysis.saves) {
           const existing = await lockSlot(scope, save.slot)
@@ -464,9 +470,10 @@ export async function commitMigration(
           `INSERT INTO migration_records
              (user_id, source_guest_id, fingerprint, idempotency_key, status, payload_summary, result, committed_at)
            VALUES ($1, $2, $3, $4, 'committed', $5, $6, now())
-           ON CONFLICT (idempotency_key) DO UPDATE SET
+           ON CONFLICT (user_id, idempotency_key) DO UPDATE SET
              status = 'committed', payload_summary = EXCLUDED.payload_summary, result = EXCLUDED.result,
              error_code = NULL, error_message = NULL, committed_at = now()
+           WHERE migration_records.user_id = EXCLUDED.user_id
            RETURNING id`,
           [
             input.payload.sourceGuestId,

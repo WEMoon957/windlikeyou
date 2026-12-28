@@ -232,7 +232,7 @@ export function createAuthorRouter(deps: AppDeps): Router {
         request: { code, status: body.status },
         handler: async (tx) => {
           const before = await getAuthorChapter(tx, code)
-          const chapter = await changeChapterStatus(tx, code, body.status)
+          const chapter = await changeChapterStatus(tx, code, body.status, auth.userId)
           await writeAuditLog(tx, {
             actorUserId: auth.userId,
             action: AUDIT_ACTION_BY_STATUS[body.status] ?? 'update',

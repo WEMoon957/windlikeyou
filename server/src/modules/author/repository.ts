@@ -227,6 +227,191 @@ async function ensureChapterVersion(tx: Queryable, chapterId: string, version: n
   )
 }
 
+interface DraftNode {
+  id: string
+  code: string
+  type: string
+  text: string
+  origin: string
+  status: string
+  is_entry: boolean
+  sort_order: number
+  visual: unknown
+  speaker_character_id: string | null
+  scene_id: string | null
+}
+
+interface DraftChoice {
+  id: string
+  node_id: string
+  kind: string
+  code: string
+  label: string
+  origin: string
+  sort_order: number
+  target_node_id: string
+}
+
+/** 清空某个版本下的节点及其选项/条件/效果（只用于草稿版本或发布时的目标版本，绝不对线上版本调用） */
+async function clearVersionNodes(tx: Queryable, chapterId: string, version: number): Promise<void> {
+  const nodes = await tx.query<{ id: string }>('SELECT id FROM story_nodes WHERE chapter_id = $1 AND version = $2', [
+    chapterId,
+    version,
+  ])
+  const ids = nodes.rows.map((r) => r.id)
+  if (ids.length === 0) return
+  const choices = await tx.query<{ id: string }>(
+    'SELECT id FROM story_choices WHERE node_id = ANY($1::uuid[]) OR target_node_id = ANY($1::uuid[])',
+    [ids],
+  )
+  const choiceIds = choices.rows.map((r) => r.id)
+  await deleteOwned(tx, [...ids, ...choiceIds])
+  if (choiceIds.length > 0) {
+    await tx.query('DELETE FROM story_choices WHERE id = ANY($1::uuid[])', [choiceIds])
+  }
+  await tx.query('DELETE FROM story_nodes WHERE id = ANY($1::uuid[])', [ids])
+}
+
+/**
+ * 把节点图从一个版本复制到另一个版本（保留选项、条件、效果）。
+ * - nodeStatus='published'：发布快照（首次发布复制到 version+1 时使用）；
+ * - nodeStatus='preserve'：线上版本 → 草稿版本的工作副本，保留节点原状态。
+ */
+async function copyVersionNodes(
+  tx: Queryable,
+  chapterId: string,
+  fromVersion: number,
+  toVersion: number,
+  nodeStatus: 'published' | 'preserve',
+): Promise<number> {
+  const nodeRows = await tx.query<DraftNode>(
+    `SELECT id, code, type, text, origin, status, is_entry, sort_order, visual, speaker_character_id, scene_id
+     FROM story_nodes WHERE chapter_id = $1 AND version = $2 ORDER BY sort_order, code`,
+    [chapterId, fromVersion],
+  )
+  const nodes = nodeRows.rows
+  const choiceRows = await tx.query<DraftChoice>(
+    `SELECT c.id, c.node_id, c.kind, c.code, c.label, c.origin, c.sort_order, c.target_node_id
+     FROM story_choices c JOIN story_nodes n ON n.id = c.node_id
+     WHERE n.chapter_id = $1 AND n.version = $2 ORDER BY c.sort_order, c.code`,
+    [chapterId, fromVersion],
+  )
+  const choices = choiceRows.rows
+
+  await clearVersionNodes(tx, chapterId, toVersion)
+
+  const idMap = new Map<string, string>()
+  for (const node of nodes) {
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO story_nodes
+         (chapter_id, version, code, type, text, speaker_character_id, scene_id, is_entry, sort_order, origin, status, visual)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [
+        chapterId,
+        toVersion,
+        node.code,
+        node.type,
+        node.text,
+        node.speaker_character_id,
+        node.scene_id,
+        node.is_entry,
+        node.sort_order,
+        node.origin,
+        nodeStatus === 'published' ? 'published' : node.status,
+        JSON.stringify(node.visual ?? {}),
+      ],
+    )
+    idMap.set(node.id, inserted.rows[0].id)
+  }
+
+  for (const choice of choices) {
+    const inserted = await tx.query<{ id: string }>(
+      `INSERT INTO story_choices (node_id, kind, code, label, target_node_id, sort_order, origin)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [
+        idMap.get(choice.node_id),
+        choice.kind,
+        choice.code,
+        choice.label,
+        idMap.get(choice.target_node_id),
+        choice.sort_order,
+        choice.origin,
+      ],
+    )
+    idMap.set(choice.id, inserted.rows[0].id)
+  }
+
+  for (const ownerType of ['node', 'choice'] as const) {
+    const oldIds = ownerType === 'node' ? nodes.map((n) => n.id) : choices.map((c) => c.id)
+    if (oldIds.length === 0) continue
+    const conditionRows = await tx.query<ConditionView & { owner_id: string; sort_order: number }>(
+      `SELECT owner_id, kind, subject, operator, value, sort_order FROM story_conditions
+       WHERE owner_type = $1 AND owner_id = ANY($2::uuid[]) ORDER BY sort_order`,
+      [ownerType, oldIds],
+    )
+    for (const row of conditionRows.rows) {
+      const ownerId = idMap.get(row.owner_id)
+      if (!ownerId) continue
+      await tx.query(
+        `INSERT INTO story_conditions (owner_type, owner_id, kind, subject, operator, value, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [ownerType, ownerId, row.kind, row.subject, row.operator, JSON.stringify(row.value ?? null), row.sort_order],
+      )
+    }
+    const effectRows = await tx.query<EffectView & { owner_id: string; sort_order: number }>(
+      `SELECT owner_id, kind, subject, value, sort_order FROM story_effects
+       WHERE owner_type = $1 AND owner_id = ANY($2::uuid[]) ORDER BY sort_order`,
+      [ownerType, oldIds],
+    )
+    for (const row of effectRows.rows) {
+      const ownerId = idMap.get(row.owner_id)
+      if (!ownerId) continue
+      await tx.query(
+        `INSERT INTO story_effects (owner_type, owner_id, kind, subject, value, sort_order)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [ownerType, ownerId, row.kind, row.subject, JSON.stringify(row.value ?? null), row.sort_order],
+      )
+    }
+  }
+
+  return nodes.length
+}
+
+/**
+ * 作者编辑使用的版本：
+ * - 未发布章节：当前 version 就是草稿，直接编辑；
+ * - 已发布章节：线上 version 不可变，首次编辑时把它复制到 version+1 的 draft 版本，之后所有编辑落在 draft；
+ * - 已下架章节：禁止继续编辑。
+ */
+async function editableVersionFor(tx: Queryable, chapter: ChapterRow): Promise<number> {
+  if (chapter.status === 'retired') {
+    throw new AppError('INVALID_STATUS_TRANSITION', '已下架章节不能再编辑', {
+      from: chapter.status,
+      to: 'edit',
+    })
+  }
+  if (chapter.status !== 'published') {
+    await ensureChapterVersion(tx, chapter.id, chapter.version, chapter.status)
+    return chapter.version
+  }
+
+  const draftVersion = chapter.version + 1
+  const existing = await tx.query<{ status: string }>(
+    'SELECT status FROM chapter_versions WHERE chapter_id = $1 AND version = $2',
+    [chapter.id, draftVersion],
+  )
+  if (existing.rows[0]) {
+    if (existing.rows[0].status !== 'draft') {
+      throw new AppError('VALIDATION_FAILED', `章节版本 ${draftVersion} 已存在且不是草稿，无法编辑`)
+    }
+    return draftVersion
+  }
+
+  await ensureChapterVersion(tx, chapter.id, draftVersion, 'draft')
+  await copyVersionNodes(tx, chapter.id, chapter.version, draftVersion, 'preserve')
+  return draftVersion
+}
+
 async function buildChapterView(db: Queryable, rows: ChapterRow[]): Promise<AuthorChapterView[]> {
   if (rows.length === 0) return []
   const chapterIds = rows.map((r) => r.id)
@@ -322,13 +507,24 @@ const CHAPTER_FLOW: Record<string, string | null> = {
 }
 
 /** 章节状态流转：draft → pending_author → approved → published → retired */
-export async function changeChapterStatus(tx: Queryable, code: string, next: string): Promise<AuthorChapterView> {
+export async function changeChapterStatus(
+  tx: Queryable,
+  code: string,
+  next: string,
+  actorUserId?: string,
+): Promise<AuthorChapterView> {
   const chapter = await loadChapterRow(tx, code)
   if (CHAPTER_FLOW[chapter.status] !== next) {
     throw new AppError('INVALID_STATUS_TRANSITION', `章节状态不能从 ${chapter.status} 变为 ${next}`, {
       from: chapter.status,
       to: next,
     })
+  }
+  // 发布是内容上线动作，不能只改 status 绕过图校验、版本快照与发布记录
+  if (next === 'published') {
+    if (!actorUserId) throw new AppError('FORBIDDEN', '发布章节需要作者身份')
+    await publishChapter(tx, code, actorUserId)
+    return getAuthorChapter(tx, code)
   }
   await tx.query('UPDATE story_chapters SET status = $2, updated_at = now() WHERE id = $1', [chapter.id, next])
   return getAuthorChapter(tx, code)
@@ -413,11 +609,10 @@ async function loadAuthorNode(
   }
 }
 
-/** 在当前草稿版本（章节当前 version）内新增或更新节点 */
+/** 在当前草稿版本内新增或更新节点（已发布章节自动复制出 version+1 草稿，不触碰线上版本） */
 export async function upsertNode(tx: Queryable, chapterCode: string, input: UpsertNodeInput): Promise<AuthorNodeView> {
   const chapter = await loadChapterRow(tx, chapterCode)
-  const version = chapter.version
-  await ensureChapterVersion(tx, chapter.id, version, chapter.status)
+  const version = await editableVersionFor(tx, chapter)
 
   const speakerId = input.speaker
     ? await requireId(tx, 'SELECT id FROM story_characters WHERE code = $1', input.speaker, '人物')
@@ -495,16 +690,17 @@ export async function upsertNode(tx: Queryable, chapterCode: string, input: Upse
   return loadAuthorNode(tx, chapter.id, version, input.code)
 }
 
-/** 删除草稿版本中的节点；被其他出口引用时拒绝 */
+/** 删除草稿版本中的节点；被其他出口引用时拒绝（已发布章节只改 version+1 草稿，不触碰线上版本） */
 export async function deleteNode(
   tx: Queryable,
   chapterCode: string,
   nodeCode: string,
 ): Promise<{ deleted: true; code: string }> {
   const chapter = await loadChapterRow(tx, chapterCode)
+  const version = await editableVersionFor(tx, chapter)
   const nodeRows = await tx.query<{ id: string }>(
     'SELECT id FROM story_nodes WHERE chapter_id = $1 AND version = $2 AND code = $3',
-    [chapter.id, chapter.version, nodeCode],
+    [chapter.id, version, nodeCode],
   )
   const node = nodeRows.rows[0]
   if (!node) throw new AppError('NOT_FOUND', `节点 ${nodeCode} 不存在`)
@@ -519,31 +715,6 @@ export async function deleteNode(
   await tx.query('DELETE FROM story_nodes WHERE id = $1', [node.id])
 
   return { deleted: true, code: nodeCode }
-}
-
-interface DraftNode {
-  id: string
-  code: string
-  type: string
-  text: string
-  origin: string
-  status: string
-  is_entry: boolean
-  sort_order: number
-  visual: unknown
-  speaker_character_id: string | null
-  scene_id: string | null
-}
-
-interface DraftChoice {
-  id: string
-  node_id: string
-  kind: string
-  code: string
-  label: string
-  origin: string
-  sort_order: number
-  target_node_id: string
 }
 
 export interface PublishResult {
@@ -573,11 +744,28 @@ export async function publishChapter(
   note?: string,
 ): Promise<PublishResult> {
   const chapter = await loadChapterRow(tx, chapterCode)
+  if (chapter.status === 'retired') {
+    throw new AppError('INVALID_STATUS_TRANSITION', '已下架章节不能再发布', { from: chapter.status, to: 'published' })
+  }
+
+  // 未发布章节：校验当前草稿 version 并复制到 version+1 发布；
+  // 已发布章节：线上 version 不可变，只能校验并发布 version+1 的草稿副本。
+  const promotingDraft = chapter.status === 'published'
+  const sourceVersion = promotingDraft ? chapter.version + 1 : chapter.version
+  if (promotingDraft) {
+    const draft = await tx.query<{ status: string }>(
+      'SELECT status FROM chapter_versions WHERE chapter_id = $1 AND version = $2',
+      [chapter.id, sourceVersion],
+    )
+    if (!draft.rows[0] || draft.rows[0].status !== 'draft') {
+      throw new AppError('VALIDATION_FAILED', '当前没有待发布的草稿修改，请先编辑章节节点')
+    }
+  }
 
   const nodeRows = await tx.query<DraftNode>(
     `SELECT id, code, type, text, origin, status, is_entry, sort_order, visual, speaker_character_id, scene_id
      FROM story_nodes WHERE chapter_id = $1 AND version = $2 ORDER BY sort_order, code`,
-    [chapter.id, chapter.version],
+    [chapter.id, sourceVersion],
   )
   const nodes = nodeRows.rows
   const nodeById = new Map(nodes.map((n) => [n.id, n]))
@@ -585,7 +773,7 @@ export async function publishChapter(
     `SELECT c.id, c.node_id, c.kind, c.code, c.label, c.origin, c.sort_order, c.target_node_id
      FROM story_choices c JOIN story_nodes n ON n.id = c.node_id
      WHERE n.chapter_id = $1 AND n.version = $2 ORDER BY c.sort_order, c.code`,
-    [chapter.id, chapter.version],
+    [chapter.id, sourceVersion],
   )
   const choices = choiceRows.rows
 
@@ -617,7 +805,7 @@ export async function publishChapter(
   }
   for (const node of nodes) if (!seen.has(node.code)) errors.push(`节点 ${node.code} 从入口不可达`)
   for (const node of nodes) {
-    if (node.status === 'draft' || node.status === 'pending_author') {
+    if (node.status !== 'approved' && node.status !== 'published') {
       errors.push(`节点 ${node.code} 状态为 ${node.status}，不能发布`)
     }
   }
@@ -639,7 +827,7 @@ export async function publishChapter(
     throw new AppError('PUBLISH_REJECTED', '章节未通过发布校验', { errors, missingAssets })
   }
 
-  const nextVersion = chapter.version + 1
+  const nextVersion = promotingDraft ? sourceVersion : chapter.version + 1
   const snapshot = sha256(
     canonicalJson({
       nodes: nodes.map((n) => [n.code, n.type, n.text, n.status]),

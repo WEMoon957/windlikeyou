@@ -318,13 +318,18 @@ async function runAdvance(
   const isCurrent = !!playerState && playerState.current_node_id === node.id && playerState.current_chapter_id === chapter.id
   if (!isCurrent) {
     if (!node.is_entry) throw new AppError('NODE_NOT_REACHABLE', '无法从当前位置到达该节点')
-    const inProgress = await scope.query(
-      `SELECT 1 FROM player_progress
-       WHERE user_id = $1 AND chapter_id = $2 AND chapter_version = $3 AND status = 'in_progress'`,
-      [chapter.id, chapter.version],
-    )
-    if (inProgress.rows.length > 0) {
-      throw new AppError('NODE_NOT_REACHABLE', '章节进行中，不能从入口重新开始')
+    // 仅当玩家当前位置确实停留在本章时才禁止从入口重新开始。
+    // 若玩家已切到其他章节（或读档清空了当前位置），旧章节遗留的 in_progress 记录不应把它永久锁死。
+    const currentInThisChapter = !!playerState && playerState.current_chapter_id === chapter.id
+    if (currentInThisChapter) {
+      const inProgress = await scope.query(
+        `SELECT 1 FROM player_progress
+         WHERE user_id = $1 AND chapter_id = $2 AND chapter_version = $3 AND status = 'in_progress'`,
+        [chapter.id, chapter.version],
+      )
+      if (inProgress.rows.length > 0) {
+        throw new AppError('NODE_NOT_REACHABLE', '章节进行中，不能从入口重新开始')
+      }
     }
   }
 

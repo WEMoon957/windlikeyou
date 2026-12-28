@@ -328,3 +328,98 @@ describe('迁移冲突', () => {
     expect(status.status).toBe(404)
   })
 })
+
+describe('P0 数据隔离与约束', () => {
+  it('不同用户提交同一份本地数据：迁移记录按用户隔离，互不覆盖', async () => {
+    const a = await guest()
+    const b = await guest()
+    const payload = basePayload('g-shared-000001')
+
+    const first = await commit(a, payload)
+    expect(first.status).toBe(200)
+    expect(first.body.replayed).toBe(false)
+
+    const second = await commit(b, payload)
+    expect(second.status).toBe(200)
+    expect(second.body.replayed).toBe(false)
+    expect(second.body.migrationId).not.toBe(first.body.migrationId)
+
+    const rows = await ctx.db.query<{ id: string; status: string }>(
+      'SELECT id, status FROM migration_records WHERE id = ANY($1::uuid[]) ORDER BY id',
+      [[first.body.migrationId, second.body.migrationId]],
+    )
+    expect(rows.rows).toHaveLength(2)
+    expect(rows.rows.map((r) => r.status)).toEqual(['committed', 'committed'])
+
+    // A 的记录不被 B 覆盖；双方都能读取自己的 migrationId，互相读取仍是 404
+    expect((await a.request('GET', `/api/game/me/migration/${first.body.migrationId}`)).status).toBe(200)
+    expect((await b.request('GET', `/api/game/me/migration/${second.body.migrationId}`)).status).toBe(200)
+    expect((await a.request('GET', `/api/game/me/migration/${second.body.migrationId}`)).status).toBe(404)
+    expect((await b.request('GET', `/api/game/me/migration/${first.body.migrationId}`)).status).toBe(404)
+  })
+
+  it('迁移覆盖写入审计后，注销/清空当前主体不被审计外键阻断，审计快照保留', async () => {
+    const c = await guest()
+    await cloudSave(c)
+    const userId = (await c.request('POST', '/api/game/session')).body.guestId
+    const payload = basePayload('g-override-0001')
+
+    const res = await commit(c, payload, {
+      conflictPolicy: 'overwrite',
+      selections: [{ slot: 1, action: 'overwrite' }],
+    })
+    expect(res.status).toBe(200)
+    const audits = await ctx.db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM admin_audit_logs WHERE action = 'migration_override' AND actor_user_id = $1",
+      [userId],
+    )
+    expect(audits.rows[0].n).toBe(1)
+
+    const reset = await c.request('DELETE', '/api/game/me', { body: {} })
+    expect(reset.status).toBe(200)
+    expect(reset.body.guestId).not.toBe(userId)
+    const users = await ctx.db.query<{ n: number }>('SELECT count(*)::int AS n FROM users WHERE id = $1', [userId])
+    expect(users.rows[0].n).toBe(0)
+    // 审计是不可变历史：不随用户删除消失，actor_user_id 保留原 UUID 快照
+    const kept = await ctx.db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM admin_audit_logs WHERE action = 'migration_override' AND actor_user_id = $1",
+      [userId],
+    )
+    expect(kept.rows[0].n).toBe(1)
+  })
+
+  it('write_empty_slot 重定位不会吞掉另一个本地槽位存档，且结果不依赖 saves 顺序', async () => {
+    const c = await guest()
+    await cloudSave(c)
+    const payload = basePayload('g-relocate-0001')
+    payload.saves = [
+      {
+        slot: 2,
+        name: '本地槽2',
+        chapterId: 'ch1',
+        nodeId: 'mid',
+        variables: { trust: 7 },
+        collectedClueIds: ['clue-b'],
+      },
+      {
+        slot: 1,
+        name: '本地槽1',
+        chapterId: 'ch1',
+        nodeId: 'mid',
+        variables: { trust: 5 },
+        collectedClueIds: ['clue-b'],
+      },
+    ]
+
+    const res = await commit(c, payload, { selections: [{ slot: 1, action: 'write_empty_slot' }] })
+    expect(res.status).toBe(200)
+    expect(res.body.result).toMatchObject({ savesWritten: 2, conflictsSkipped: 0, overwrittenSlots: [] })
+
+    const saves = (await c.request('GET', '/api/game/me/saves')).body as Array<{ slot: number; name: string }>
+    expect(saves.map((s) => [s.slot, s.name])).toEqual([
+      [1, '云端存档'],
+      [2, '本地槽2'],
+      [3, '本地槽1'],
+    ])
+  })
+})

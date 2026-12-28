@@ -310,3 +310,85 @@ describe('注销与清除数据', () => {
     expect(users.rows[0].n).toBe(0)
   })
 })
+
+describe('P0 存档读取与进度状态', () => {
+  it('读取空存档会清空位置并清理 in_progress，之后仍可从入口重新开始', async () => {
+    const c = await guest()
+    const userId = (await c.request('POST', '/api/game/session')).body.guestId
+
+    const empty = await putSave(c, 1, idemKey('empty'), { name: '空存档' })
+    expect(empty.status).toBe(200)
+    expect(empty.body).toMatchObject({ chapterId: null, nodeId: null })
+
+    await toMid(c) // ch1 进行中，当前位置 mid
+    const loaded = await loadSave(c, 1, idemKey('load-empty'))
+    expect(loaded.status).toBe(200)
+
+    const profile = (await c.request('GET', '/api/game/me/profile')).body
+    expect(profile.currentChapterId).toBeNull()
+    expect(profile.currentNodeId).toBeNull()
+
+    const progress = await ctx.db.query<{ n: number }>(
+      "SELECT count(*)::int AS n FROM player_progress WHERE user_id = $1 AND status = 'in_progress'",
+      [userId],
+    )
+    expect(progress.rows[0].n).toBe(0)
+
+    // 旧实现会因 ch1 仍有 in_progress 记录而拒绝从入口重新开始
+    const restart = await advance(c, idemKey('restart'), 'start', { type: 'continue' })
+    expect(restart.status).toBe(200)
+    expect(restart.body.node.id).toBe('mid')
+    expect(restart.body.state).toMatchObject({ chapterId: 'ch1', chapterVersion: 1, nodeId: 'mid' })
+  })
+
+  it('读取已完成章节的结局存档保留 completed 状态，并且仍可从入口重玩', async () => {
+    const c = await guest()
+    const userId = (await c.request('POST', '/api/game/session')).body.guestId
+    expect((await advance(c, idemKey('complete'), 'start', { type: 'continue' })).status).toBe(200)
+    expect((await advance(c, idemKey('complete'), 'mid', { type: 'choice', targetId: 'ask' })).status).toBe(200)
+    expect((await advance(c, idemKey('complete'), 'ask', { type: 'continue' })).status).toBe(200)
+    expect((await advance(c, idemKey('complete'), 'mid', { type: 'interact', targetId: 'take' })).status).toBe(200)
+    expect((await advance(c, idemKey('complete'), 'clue', { type: 'continue' })).status).toBe(200)
+    const finished = await advance(c, idemKey('complete'), 'mid', { type: 'choice', targetId: 'leave' })
+    expect(finished.status).toBe(200)
+    expect(finished.body.node.id).toBe('end')
+
+    expect((await putSave(c, 2, idemKey('end-save'), { name: '通关存档' })).status).toBe(200)
+    const loaded = await loadSave(c, 2, idemKey('load-end'))
+    expect(loaded.status).toBe(200)
+
+    const progress = await ctx.db.query<{ status: string; last_node_id: string | null }>(
+      `SELECT pp.status, pp.last_node_id FROM player_progress pp
+       JOIN story_chapters c ON c.id = pp.chapter_id
+       JOIN story_nodes n ON n.id = pp.last_node_id
+       WHERE pp.user_id = $1 AND c.code = 'ch1' AND pp.chapter_version = 1 AND n.code = 'end'`,
+      [userId],
+    )
+    expect(progress.rows[0]?.status).toBe('completed')
+
+    const replay = await advance(c, idemKey('replay'), 'start', { type: 'continue' })
+    expect(replay.status).toBe(200)
+    expect(replay.body.node.id).toBe('mid')
+  })
+
+  it('并发读取两个不同存档不会把变量与位置混合成两个存档的并集', async () => {
+    const c = await guest()
+    await toMid(c) // slot1 快照：mid、无变量
+    expect((await putSave(c, 1, idemKey('c1'), { name: '中段存档' })).status).toBe(200)
+
+    expect((await advance(c, idemKey('c2'), 'mid', { type: 'choice', targetId: 'ask' })).status).toBe(200)
+    expect((await putSave(c, 2, idemKey('c2'), { name: '询问后存档' })).status).toBe(200)
+
+    const [r1, r2] = await Promise.all([
+      loadSave(c, 1, idemKey('load-c1')),
+      loadSave(c, 2, idemKey('load-c2')),
+    ])
+    expect(r1.status).toBe(200)
+    expect(r2.status).toBe(200)
+
+    const profile = (await c.request('GET', '/api/game/me/profile')).body
+    const isSlot1 = profile.currentNodeId === 'mid' && profile.variables.trust === undefined
+    const isSlot2 = profile.currentNodeId === 'ask' && profile.variables.trust === 10
+    expect(isSlot1 || isSlot2).toBe(true)
+  })
+})

@@ -1,7 +1,7 @@
 import type { Config } from '../../config'
-import type { Database, Queryable } from '../../database/client'
+import type { Database, Queryable, TxHandle } from '../../database/client'
 import { AppError } from '../../errors'
-import { withIdempotency } from '../../middleware/idempotency'
+import { peekIdempotency, withIdempotency } from '../../middleware/idempotency'
 import { issueSession, pruneExpired } from '../../middleware/session'
 import type { SessionMeta } from '../../middleware/session'
 import type { Mailer } from '../../services/mailer'
@@ -202,10 +202,62 @@ export async function register(
   })
 }
 
+const BIND_ENDPOINT = 'POST /api/game/session/bind'
+
+interface BindRequest {
+  email: string
+  password: string
+  code: string
+}
+
+/** 幂等指纹不包含 sessionId：绑定成功后旧会话即被撤销，重放可能来自重新登录后的新会话 */
+const bindRequestOf = (input: BindRequest) => ({
+  email: input.email,
+  password: input.password,
+  code: input.code,
+})
+
+const bindIdempotencyOptions = (
+  deps: AuthDeps,
+  userId: string,
+  meta: SessionMeta,
+  key: string,
+  request: BindRequest,
+  handler: (tx: TxHandle) => Promise<AuthResult>,
+) => ({
+  userId,
+  key,
+  endpoint: BIND_ENDPOINT,
+  request,
+  handler,
+  // 明文会话 token 只出现在本次响应中，不写入 idempotency_keys.response_body
+  persist: (value: AuthResult) => value.session,
+  // 重放时重新签发同主体（此时已是账号）的会话，而不是回放已被撤销的旧 token
+  replay: (tx: TxHandle) => issueFor(tx, deps, userId, 'account', meta),
+})
+
+/** 仅重放已完成的绑定请求；没有已完成记录时保持 AUTH_REQUIRED，不执行任何绑定写入 */
+async function replayCompletedBind(
+  deps: AuthDeps,
+  userId: string,
+  key: string,
+  request: BindRequest,
+  meta: SessionMeta,
+): Promise<{ replay: boolean; value: AuthResult }> {
+  return withIdempotency(
+    deps.db,
+    bindIdempotencyOptions(deps, userId, meta, key, request, async () => {
+      throw new AppError('AUTH_REQUIRED', '请先进入游戏（缺少有效会话）')
+    }),
+  )
+}
+
 /**
  * 游客绑定账号：把当前游客主体原地升级为账号（同一 user_id，云端游客数据自然保留），
  * 旧游客会话作废并签发账号会话。邮箱已注册时拒绝（此时用户应直接登录）。
- * 验证码消费与密码哈希都在事务外完成；事务内只做状态写入，与幂等键占位同一事务。
+ *
+ * 幂等：先探测已有幂等记录，已完成/进行中的同键请求直接等待并重放，不再消费验证码；
+ * 首次执行才校验并消费验证码、哈希密码。响应缓存只保存 SessionDto，不保存明文 token。
  */
 export async function bindGuest(
   deps: AuthDeps,
@@ -213,15 +265,34 @@ export async function bindGuest(
   meta: SessionMeta,
   idempotencyKey: string,
 ): Promise<{ replay: boolean; value: AuthResult }> {
-  await consumeCode(deps.db, LATEST_EMAIL_CODE_SQL, [input.email, 'bind'], 'email_verification_tokens', input.code)
-  const passwordHash = await hashPassword(input.password)
-
-  return withIdempotency(deps.db, {
+  const request = bindRequestOf(input)
+  const peeked = await peekIdempotency(deps.db, {
     userId: input.guestUserId,
     key: idempotencyKey,
-    endpoint: 'POST /api/game/session/bind',
-    request: input,
-    handler: async (tx) => {
+    endpoint: BIND_ENDPOINT,
+    request,
+  })
+
+  if (peeked !== 'none') {
+    return replayCompletedBind(deps, input.guestUserId, idempotencyKey, request, meta)
+  }
+
+  // 验证码错误计数需要独立于业务事务提交（失败次数不能随绑定事务回滚）
+  const passwordHash = await hashPassword(input.password)
+  try {
+    await consumeCode(deps.db, LATEST_EMAIL_CODE_SQL, [input.email, 'bind'], 'email_verification_tokens', input.code)
+  } catch (err) {
+    if (err instanceof AppError && err.code === 'INVALID_CODE') {
+      // 并发同键请求可能已先完成并消费了验证码：此时重放首次结果，而不是返回 INVALID_CODE
+      const replayed = await replayCompletedBind(deps, input.guestUserId, idempotencyKey, request, meta).catch(() => null)
+      if (replayed) return replayed
+    }
+    throw err
+  }
+
+  return withIdempotency(
+    deps.db,
+    bindIdempotencyOptions(deps, input.guestUserId, meta, idempotencyKey, request, async (tx) => {
       const exists = await tx.query('SELECT 1 FROM users WHERE lower(email) = lower($1)', [input.email])
       if (exists.rows.length > 0) {
         throw new AppError('EMAIL_IN_USE', '该邮箱已注册，请直接登录后迁移本机数据')
@@ -237,8 +308,28 @@ export async function bindGuest(
       await tx.query('INSERT INTO player_profiles (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [input.guestUserId])
       await tx.query('UPDATE user_sessions SET revoked_at = now() WHERE id = $1', [input.sessionId])
       return issueFor(tx, deps, input.guestUserId, 'account', meta)
-    },
-  })
+    }),
+  )
+}
+
+/**
+ * 已撤销会话持有者的幂等重放入口：绑定响应丢失后，客户端仍持有旧游客 token，
+ * 路由已确认该 token 对应一个已撤销的会话；这里只在同键同请求体且已完成绑定时重放。
+ */
+export async function replayBindForRevokedSession(
+  deps: AuthDeps,
+  input: { userId: string } & BindRequest,
+  meta: SessionMeta,
+  idempotencyKey: string,
+): Promise<AuthResult> {
+  const replayed = await replayCompletedBind(
+    deps,
+    input.userId,
+    idempotencyKey,
+    bindRequestOf(input),
+    meta,
+  )
+  return replayed.value
 }
 
 /** 登录：账号不存在与密码错误返回同一错误，且都执行一次哈希校验以拉平耗时 */

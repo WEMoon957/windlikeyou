@@ -1,5 +1,5 @@
 import type { Request } from 'express'
-import type { Database, TxHandle } from '../database/client'
+import type { Database, Queryable, TxHandle } from '../database/client'
 import { AppError } from '../errors'
 import { canonicalJson, sha256 } from '../utils/crypto'
 
@@ -23,6 +23,40 @@ export interface IdempotentCall<T> {
   endpoint: string
   request: unknown
   handler: (tx: TxHandle) => Promise<T>
+  /**
+   * 写入 idempotency_keys.response_body 的内容；默认保存 handler 返回值。
+   * 含明文凭证（如会话 token）的响应必须只保存安全 DTO，并通过 replay 在重放时重建返回值。
+   */
+  persist?: (value: T) => unknown
+  /** 命中已完成记录时重建返回值；默认直接返回缓存的 response_body */
+  replay?: (tx: TxHandle, stored: unknown) => Promise<T> | T
+}
+
+export function idempotencyRequestHash(endpoint: string, request: unknown): string {
+  return sha256(canonicalJson({ endpoint, request }))
+}
+
+export type IdempotencyPeek = 'none' | 'pending' | 'completed'
+
+/**
+ * 只读探测幂等键状态，供需要在占用幂等键之前做前置动作（例如消费验证码/哈希密码）的
+ * 特殊流程判断是否可以直接重放。同键不同请求体立即按 IDEMPOTENCY_CONFLICT 拒绝。
+ */
+export async function peekIdempotency(
+  db: Queryable,
+  call: Pick<IdempotentCall<unknown>, 'userId' | 'key' | 'endpoint' | 'request'>,
+): Promise<IdempotencyPeek> {
+  const requestHash = idempotencyRequestHash(call.endpoint, call.request)
+  const { rows } = await db.query<{ request_hash: string; response_body: unknown }>(
+    'SELECT request_hash, response_body FROM idempotency_keys WHERE user_id = $1 AND key = $2',
+    [call.userId, call.key],
+  )
+  const row = rows[0]
+  if (!row) return 'none'
+  if (row.request_hash !== requestHash) {
+    throw new AppError('IDEMPOTENCY_CONFLICT', '该幂等键已用于另一个请求')
+  }
+  return row.response_body === null ? 'pending' : 'completed'
 }
 
 export interface IdempotentResult<T> {
@@ -40,9 +74,13 @@ export async function withIdempotency<T>(
   db: Database,
   call: IdempotentCall<T>,
 ): Promise<IdempotentResult<T>> {
-  const requestHash = sha256(canonicalJson({ endpoint: call.endpoint, request: call.request }))
+  const requestHash = idempotencyRequestHash(call.endpoint, call.request)
 
   return db.withTransaction(async (tx) => {
+    // 玩家写路径统一先锁一定存在的用户行：即使 player_story_states 尚未建立，
+    // 同一用户的 advance / loadSave / writeSave / migration 也会严格串行，避免 0 行 FOR UPDATE 失效。
+    await tx.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [call.userId])
+
     const inserted = await tx.query<{ user_id: string }>(
       `INSERT INTO idempotency_keys (user_id, key, endpoint, request_hash)
        VALUES ($1, $2, $3, $4)
@@ -63,15 +101,17 @@ export async function withIdempotency<T>(
       if (row.response_body === null) {
         throw new AppError('IDEMPOTENCY_CONFLICT', '该幂等键的上一次请求尚未完成')
       }
-      return { replay: true, value: row.response_body as T }
+      const replayed = call.replay ? await call.replay(tx, row.response_body) : (row.response_body as T)
+      return { replay: true, value: replayed }
     }
 
     const value = await call.handler(tx)
+    const persisted = call.persist ? call.persist(value) : value
     await tx.query(
       `UPDATE idempotency_keys
        SET response_status = 200, response_body = $3, completed_at = now()
        WHERE user_id = $1 AND key = $2`,
-      [call.userId, call.key, JSON.stringify(value ?? null)],
+      [call.userId, call.key, JSON.stringify(persisted ?? null)],
     )
     return { replay: false, value }
   })
