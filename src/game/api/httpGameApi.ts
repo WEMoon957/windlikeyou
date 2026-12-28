@@ -83,12 +83,18 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
     const token = tokens.get()
     if (token) headers.authorization = `Bearer ${token}`
 
-    const res = await doFetch(`${base}${path}`, {
-      method,
-      headers,
-      credentials: 'include',
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    })
+    let res: Response
+    try {
+      res = await doFetch(`${base}${path}`, {
+        method,
+        headers,
+        credentials: 'include',
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      })
+    } catch (reason) {
+      // 断网 / DNS / CORS 预检失败等：统一成可重试的本地化错误，界面不直接暴露 "Failed to fetch"
+      throw new GameApiError('NETWORK_ERROR', '无法连接游戏服务，请检查网络后重试', 0, reason, true)
+    }
 
     if (res.status === 204) return undefined as T
 

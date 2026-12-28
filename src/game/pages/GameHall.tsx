@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { asset } from '../../lib/asset'
 import { gameApi } from '../api'
 import { SAVE_SLOTS } from '../api/localGameApi'
 import type { SaveSlot } from '../api/contract'
+import { GameError, GameLoading } from '../components/AsyncState'
 import { useGame } from '../GameContext'
+import { useAsyncResource } from '../hooks/useAsyncResource'
+import { gameModeCopy } from '../modeCopy'
 
 const CARDS = [
   {
@@ -52,44 +55,56 @@ const CARDS = [
 ]
 
 export default function GameHall() {
-  const { session, profile, error } = useGame()
-  const [saves, setSaves] = useState<SaveSlot[]>([])
-  const [clueTotal, setClueTotal] = useState(0)
+  const { session, profile, ready, error: contextError, mode, refresh } = useGame()
+  const copy = gameModeCopy(mode)
 
-  useEffect(() => {
-    let alive = true
-    void (async () => {
-      const [s, c] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
-      if (!alive) return
-      setSaves(s)
-      setClueTotal(c.length)
-    })()
-    return () => {
-      alive = false
-    }
-  }, [])
+  const {
+    data,
+    loading: resourceLoading,
+    error: resourceError,
+    reload,
+  } = useAsyncResource<{ saves: SaveSlot[]; clueTotal: number }>(
+    useCallback(async () => {
+      const [saves, clues] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
+      return { saves, clueTotal: clues.length }
+    }, []),
+    [],
+    { fallbackError: '大厅数据载入失败' },
+  )
 
+  const saves = data?.saves ?? []
   const latest = [...saves].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0]
   const collected = profile?.collectedClueIds.length ?? 0
   // 「继续」应直接回到正在进行的章节：优先用当前档案位置，其次用最近存档所在的章节
   const resumeChapterId = profile?.currentChapterId ?? latest?.chapterId ?? null
 
+  const anyError = contextError ?? resourceError
+  const loading = !ready || resourceLoading
+  const statsReady = ready && !contextError && !resourceLoading && !resourceError && data !== null
+  const retry = useCallback(() => {
+    void Promise.all([reload(), refresh()])
+  }, [reload, refresh])
+
   return (
     <section>
-      {error && <p className="g-notice">读取本地数据失败：{error}</p>}
+      {anyError ? (
+        <GameError title={copy.loadErrorTitle} message={anyError} onRetry={retry} />
+      ) : loading ? (
+        <GameLoading label="正在读取大厅数据…" />
+      ) : null}
 
       <div className="g-status">
         <span>
-          游客 ID（本地）：<b>{session ? session.guestId.slice(0, 8) : '—'}</b>
+          {copy.playerIdLabel}：<b>{ready && !contextError && session ? session.guestId.slice(0, 8) : '—'}</b>
         </span>
         <span>
-          已收录线索：<b>{collected} / {clueTotal}</b>
+          已收录线索：<b>{statsReady ? `${collected} / ${data?.clueTotal ?? 0}` : '—'}</b>
         </span>
         <span>
-          存档：<b>{saves.length} / {SAVE_SLOTS.length}</b>
+          存档：<b>{statsReady ? `${saves.length} / ${SAVE_SLOTS.length}` : '—'}</b>
         </span>
         <span>
-          账号：<b>{session?.account ? '已绑定' : '未绑定'}</b>
+          账号：<b>{ready && !contextError ? (session?.account ? '已绑定' : '未绑定') : '—'}</b>
         </span>
       </div>
 

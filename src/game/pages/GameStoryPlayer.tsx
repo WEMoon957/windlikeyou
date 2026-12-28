@@ -69,6 +69,8 @@ export default function GameStoryPlayer() {
   }, [])
   /** 章节载入序号：切换章节时旧请求的响应必须丢弃，否则会覆盖新章节的数据 */
   const loadSeq = useRef(0)
+  /** 记录最近一次载入方式，载入失败后“重试”沿用续玩/重开语义 */
+  const lastLoadMode = useRef<'resume' | 'restart'>('resume')
   /** 线索 toast 的定时器，卸载时统一清理，避免游离的状态更新 */
   const toastTimers = useRef<number[]>([])
 
@@ -83,6 +85,7 @@ export default function GameStoryPlayer() {
   const load = useCallback(
     async (mode: 'resume' | 'restart') => {
       if (!chapterId) return
+      lastLoadMode.current = mode
       const seq = ++loadSeq.current
       setError(null)
       try {
@@ -201,8 +204,11 @@ export default function GameStoryPlayer() {
 
   if (error && !data) {
     return (
-      <div className="vn-root vn-message">
+      <div className="vn-root vn-message" role="alert">
         <p>{error}</p>
+        <button type="button" className="vn-btn is-primary" onClick={() => void load(lastLoadMode.current)}>
+          重试
+        </button>
         <button type="button" className="vn-btn" onClick={() => navigate('/game/story')}>
           返回章节列表
         </button>

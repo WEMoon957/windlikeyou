@@ -90,6 +90,20 @@ describe('HTTP 游戏接口', () => {
     expect((error as GameApiError).retryable).toBe(true)
   })
 
+  it('网络异常映射为可重试的本地化 NETWORK_ERROR', async () => {
+    const { api } = makeApi(() => {
+      throw new TypeError('Failed to fetch')
+    })
+    const error = await api.getProfile().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(GameApiError)
+    expect(error).toMatchObject({
+      code: 'NETWORK_ERROR',
+      status: 0,
+      retryable: true,
+      message: '无法连接游戏服务，请检查网络后重试',
+    })
+  })
+
   it('204 响应不解析正文', async () => {
     const { api } = makeApi(() => new Response(null, { status: 204 }))
     await expect(api.logout()).resolves.toBeUndefined()

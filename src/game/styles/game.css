@@ -46,6 +46,12 @@
   text-align: center;
 }
 
+.g-notice.is-cloud {
+  background: rgba(201, 164, 92, 0.1);
+  border-color: var(--line-strong);
+  color: #efe2c8;
+}
+
 .g-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -580,6 +586,44 @@
 
 .g-empty p {
   margin: 6px 0;
+}
+
+/* 统一异步状态：加载 / 错误 / 空态 */
+.g-state {
+  margin: 16px 0;
+  padding: 34px 20px;
+}
+
+.g-state.is-error {
+  background: rgba(185, 50, 38, 0.08);
+  border-color: rgba(185, 50, 38, 0.55);
+}
+
+.g-state-title {
+  color: #f7f0e3;
+  font-size: 16px;
+  letter-spacing: 0.14em;
+}
+
+.g-state.is-error .g-state-title {
+  color: #f0d9d3;
+}
+
+.g-empty .g-state-message {
+  max-width: 42em;
+  margin: 8px auto 0;
+  color: var(--text-dim);
+  font-size: 14px;
+  line-height: 1.9;
+  overflow-wrap: anywhere;
+}
+
+.g-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 16px;
 }
 
 .g-toast {

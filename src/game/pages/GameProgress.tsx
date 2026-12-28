@@ -11,7 +11,10 @@ import type {
 import { collectLocalMigrationPayload } from '../api/localMigration'
 import { SAVE_SLOTS } from '../api/localGameApi'
 import { browserStore } from '../api/storage'
+import { GameError, GameLoading } from '../components/AsyncState'
 import { useGame } from '../GameContext'
+import { useAsyncResource } from '../hooks/useAsyncResource'
+import { gameModeCopy } from '../modeCopy'
 
 type AuthTab = 'login' | 'register' | 'bind'
 
@@ -27,9 +30,8 @@ const formatTime = (iso: string) => {
 }
 
 export default function GameProgress() {
-  const { session, profile, error, mode, refresh } = useGame()
-  const [saves, setSaves] = useState<SaveSlot[]>([])
-  const [clueTotal, setClueTotal] = useState(0)
+  const { session, profile, ready, error: contextError, mode, refresh } = useGame()
+  const copy = gameModeCopy(mode)
   const [saveName, setSaveName] = useState('')
   const [toast, setToast] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,15 +49,26 @@ export default function GameProgress() {
   const [selections, setSelections] = useState<Record<number, MigrationSelectionAction>>({})
   const [migrationDone, setMigrationDone] = useState('')
 
-  const reload = useCallback(async () => {
-    const [s, c] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
-    setSaves(s)
-    setClueTotal(c.length)
-  }, [])
-
-  useEffect(() => {
-    void reload()
-  }, [reload])
+  const {
+    data: savesData,
+    loading: savesLoading,
+    error: savesError,
+    reload,
+  } = useAsyncResource<{ saves: SaveSlot[]; clueTotal: number }>(
+    useCallback(async () => {
+      const [saves, clues] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
+      return { saves, clueTotal: clues.length }
+    }, []),
+    [],
+    { fallbackError: '存档与线索统计载入失败' },
+  )
+  const saves = savesData?.saves ?? []
+  const clueTotal = savesData?.clueTotal ?? null
+  const anyError = contextError ?? savesError
+  const statsReady = ready && !contextError && !savesLoading && !savesError && savesData !== null
+  const retryAll = useCallback(() => {
+    void Promise.all([reload(), refresh()])
+  }, [reload, refresh])
 
   useEffect(() => {
     if (!toast) return
@@ -207,19 +220,23 @@ export default function GameProgress() {
 
   return (
     <section>
-      {error && <p className="g-notice">读取数据失败：{error}</p>}
+      {anyError ? (
+        <GameError title={copy.loadErrorTitle} message={anyError} onRetry={retryAll} />
+      ) : null}
 
       <div className="g-panel">
         <h2>{mode === 'http' ? '当前主体' : '游客档案'}</h2>
         <dl className="g-kv">
-          <dt>游客 ID</dt>
+          <dt>{mode === 'http' ? '玩家 ID' : '游客 ID'}</dt>
           <dd>
-            {session?.guestId ?? '—'}（{mode === 'http' ? '服务端签发' : '仅存于本机'}）
+            {session?.guestId ?? '—'}（{copy.playerIdSource}）
           </dd>
           <dt>创建时间</dt>
           <dd>{session ? formatTime(session.createdAt) : '—'}</dd>
           <dt>账号</dt>
-          <dd>{session?.account ? `已绑定 ${session.account.maskedEmail}` : '未绑定'}</dd>
+          <dd>
+            {!ready || contextError ? '—' : session?.account ? `已绑定 ${session.account.maskedEmail}` : '未绑定'}
+          </dd>
         </dl>
       </div>
 
@@ -406,69 +423,73 @@ export default function GameProgress() {
         <h2>进度</h2>
         <dl className="g-kv">
           <dt>已收录线索</dt>
-          <dd>
-            {collected} / {clueTotal}
-          </dd>
+          <dd>{statsReady ? `${collected} / ${clueTotal ?? 0}` : '—'}</dd>
           <dt>已解锁结局</dt>
-          <dd>{profile?.stats.endingsUnlocked ?? 0}</dd>
+          <dd>{profile ? profile.stats.endingsUnlocked : '—'}</dd>
           <dt>已完成章节</dt>
-          <dd>{profile?.stats.chaptersCompleted ?? 0}</dd>
+          <dd>{profile ? profile.stats.chaptersCompleted : '—'}</dd>
           <dt>存档</dt>
-          <dd>
-            {saves.length} / {SAVE_SLOTS.length}
-          </dd>
+          <dd>{statsReady ? `${saves.length} / ${SAVE_SLOTS.length}` : '—'}</dd>
         </dl>
       </div>
 
       <div className="g-panel">
         <h2>存档槽位</h2>
-        <div className="g-field">
-          <label htmlFor="save-name">存档名称（可选）</label>
-          <input
-            id="save-name"
-            className="g-input"
-            type="text"
-            maxLength={20}
-            placeholder="例：落枫山调查前"
-            value={saveName}
-            onChange={(e) => setSaveName(e.target.value)}
-          />
-        </div>
-        {SAVE_SLOTS.map((slot) => {
-          const save = saves.find((s) => s.slot === slot)
-          return (
-            <div className="g-slot" key={slot}>
-              <div>
-                <p className="g-slot-title">槽位 {slot}</p>
-                {save ? (
-                  <>
-                    <p className="g-slot-name">{save.name}</p>
-                    <p className="g-slot-meta">
-                      已收录线索 {save.collectedClueIds.length} · 更新于 {formatTime(save.updatedAt)}
-                    </p>
-                  </>
-                ) : (
-                  <p className="g-slot-empty">空</p>
-                )}
-              </div>
-              <div className="g-slot-actions">
-                <button className="g-btn" onClick={() => create(slot)} disabled={busy}>
-                  {save ? '覆盖' : '新建存档'}
-                </button>
-                {save && (
-                  <>
-                    <button className="g-btn" onClick={() => load(slot)} disabled={busy}>
-                      读取
-                    </button>
-                    <button className="g-btn danger" onClick={() => remove(slot)} disabled={busy}>
-                      删除
-                    </button>
-                  </>
-                )}
-              </div>
+        {savesLoading ? (
+          <GameLoading label="正在读取存档…" />
+        ) : savesError ? (
+          <p className="g-note">存档列表暂不可用，请点击上方「重试」重新载入。</p>
+        ) : (
+          <>
+            <div className="g-field">
+              <label htmlFor="save-name">存档名称（可选）</label>
+              <input
+                id="save-name"
+                className="g-input"
+                type="text"
+                maxLength={20}
+                placeholder="例：落枫山调查前"
+                value={saveName}
+                onChange={(e) => setSaveName(e.target.value)}
+              />
             </div>
-          )
-        })}
+            {SAVE_SLOTS.map((slot) => {
+              const save = saves.find((s) => s.slot === slot)
+              return (
+                <div className="g-slot" key={slot}>
+                  <div>
+                    <p className="g-slot-title">槽位 {slot}</p>
+                    {save ? (
+                      <>
+                        <p className="g-slot-name">{save.name}</p>
+                        <p className="g-slot-meta">
+                          已收录线索 {save.collectedClueIds.length} · 更新于 {formatTime(save.updatedAt)}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="g-slot-empty">空</p>
+                    )}
+                  </div>
+                  <div className="g-slot-actions">
+                    <button className="g-btn" onClick={() => create(slot)} disabled={busy}>
+                      {save ? '覆盖' : '新建存档'}
+                    </button>
+                    {save && (
+                      <>
+                        <button className="g-btn" onClick={() => load(slot)} disabled={busy}>
+                          读取
+                        </button>
+                        <button className="g-btn danger" onClick={() => remove(slot)} disabled={busy}>
+                          删除
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </>
+        )}
         <p className="g-note">
           {mode === 'http'
             ? '存档保存在服务端当前主体下；读取存档会覆盖当前进度。'

@@ -1,37 +1,43 @@
-import { useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { gameApi } from '../api'
-import { resolveAssetUrl } from '../assets/registry'
 import type { EndingSummary } from '../api/contract'
+import { resolveAssetUrl } from '../assets/registry'
+import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
+import { useAsyncResource } from '../hooks/useAsyncResource'
+import { gameModeCopy } from '../modeCopy'
 
 export default function GameEndings() {
-  const [items, setItems] = useState<EndingSummary[]>([])
-  const [unlockedIds, setUnlockedIds] = useState<string[]>([])
-
-  useEffect(() => {
-    let alive = true
-    void Promise.all([gameApi.listEndings(), gameApi.listMyEndings()]).then(([list, mine]) => {
-      if (!alive) return
-      setItems(list)
-      setUnlockedIds(mine)
-    })
-    return () => {
-      alive = false
-    }
-  }, [])
-
+  const copy = gameModeCopy(gameApi.mode)
+  const {
+    data,
+    loading,
+    error,
+    reload,
+  } = useAsyncResource(
+    useCallback(async () => {
+      const [items, unlockedIds] = await Promise.all([gameApi.listEndings(), gameApi.listMyEndings()])
+      return { items, unlockedIds }
+    }, []),
+    [],
+    { fallbackError: '结局收藏载入失败' },
+  )
+  const items: EndingSummary[] = data?.items ?? []
+  const unlockedIds = data?.unlockedIds ?? []
   // 只展示已解锁的结局：未解锁的保留位置，用问号占位，不剧透标题与插画
   const unlocked = new Set(unlockedIds)
 
   return (
     <section>
       <h2 className="g-section-title">
-        结局收藏（已解锁 {unlockedIds.length} / {items.length}）
+        结局收藏{loading || error ? '' : `（已解锁 ${unlockedIds.length} / ${items.length}）`}
       </h2>
-      {items.length === 0 ? (
-        <div className="g-empty">
-          <p>尚无已发布的结局。</p>
-          <p className="g-note">结局由剧情分支解锁，随章节发布后进入本列表。</p>
-        </div>
+
+      {loading ? (
+        <GameLoading label="正在读取结局收藏…" />
+      ) : error ? (
+        <GameError title={copy.loadErrorTitle} message={error} onRetry={() => void reload()} />
+      ) : items.length === 0 ? (
+        <GameEmpty title="尚无已发布的结局。" note="结局由剧情分支解锁，随章节发布后进入本列表。" />
       ) : (
         <div className="g-list">
           {items.map((e) => {

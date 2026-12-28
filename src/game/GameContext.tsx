@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { gameApi } from './api'
 import type { GameApiMode, GuestSession, PlayerProfile } from './api/contract'
+import { asyncErrorMessage } from './hooks/useAsyncResource'
+import { gameModeCopy } from './modeCopy'
 
 interface GameState {
   ready: boolean
@@ -31,13 +33,14 @@ export function GameProvider({ children }: { children: ReactNode }) {
       const profile = await gameApi.getProfile()
       setState({ ready: true, mode: gameApi.mode, session, profile, error: null })
     } catch (e) {
-      setState({
+      const fallback = gameModeCopy(gameApi.mode).loadErrorTitle
+      // 保留上一次成功的会话与档案：网络抖动不应把已加载的大厅/进度信息清空成未登录状态
+      setState((prev) => ({
+        ...prev,
         ready: true,
         mode: gameApi.mode,
-        session: null,
-        profile: null,
-        error: e instanceof Error ? e.message : '读取本地数据失败',
-      })
+        error: asyncErrorMessage(e, fallback),
+      }))
     }
   }, [])
 
