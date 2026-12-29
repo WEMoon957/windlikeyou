@@ -54,7 +54,7 @@ export default function Hall() {
       <section className="hub-grid">
         {ENTRIES.map((e) => (
           <Link key={e.to} to={e.to} className="hub-card">
-            <img src={asset(e.img)} alt={e.alt} loading="lazy" />
+            <img src={asset(e.img)} alt={e.alt} loading="lazy" decoding="async" />
             <div className="hub-body">
               <p className="hub-sub">{e.sub}</p>
               <h2 className="hub-title">{e.title}</h2>

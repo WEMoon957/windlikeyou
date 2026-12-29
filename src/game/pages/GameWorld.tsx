@@ -1,12 +1,14 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { asset } from '../../lib/asset'
 import { gameApi } from '../api'
 import { resolveSceneBackground } from '../assets/registry'
 import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
+import { useGame } from '../GameContext'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import { gameModeCopy } from '../modeCopy'
 
 export default function GameWorld() {
+  const { profile } = useGame()
   const copy = gameModeCopy(gameApi.mode)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const {
@@ -25,8 +27,10 @@ export default function GameWorld() {
 
   const scenes = data?.scenes ?? []
   const clues = data?.clues ?? []
+  const collected = useMemo(() => new Set(profile?.collectedClueIds ?? []), [profile])
   const active = scenes.find((s) => s.id === selectedId) ?? scenes[0] ?? null
-  const related = clues.filter((c) => c.sceneId === active?.id)
+  // 只展示已收录线索，未解锁线索的标题与摘要不在场景预览中泄露
+  const related = clues.filter((c) => c.sceneId === active?.id && collected.has(c.id))
 
   return (
     <section>
@@ -66,17 +70,12 @@ export default function GameWorld() {
           {active && (
             <div className="g-panel">
               <h2>
-                {active.name} · 相关线索（{related.length}）
+                {active.name} · 已收录线索（{related.length}）
               </h2>
-              <div className="g-item-actions">
-                <button className="g-btn" disabled>
-                  调查
-                </button>
-                <span className="g-note">{active.note}</span>
-              </div>
+              <p className="g-note">推进剧情可解锁并收录此处的更多线索。</p>
 
               {related.length === 0 ? (
-                <p className="g-note">该场景暂无已发布的线索。</p>
+                <p className="g-note">该场景暂无已收录线索。</p>
               ) : (
                 <div className="g-list">
                   {related.map((c) => (

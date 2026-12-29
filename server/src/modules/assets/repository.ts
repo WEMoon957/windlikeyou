@@ -350,6 +350,14 @@ export interface MissingAssetsReport {
   items: MissingAssetItem[]
 }
 
+/** 资产文件必须落在资产目录内：解析后的绝对路径仍需以目录开头 */
+export function existsWithinDir(dir: string, filePath: string): boolean {
+  const base = path.resolve(dir)
+  const target = path.resolve(base, filePath)
+  if (target !== base && !target.startsWith(base + path.sep)) return false
+  return existsSync(target)
+}
+
 /** 被内容引用但未登记 / 未过审（可选：文件不存在）的 assetId */
 export async function findMissingAssets(db: Queryable, assetsDir?: string): Promise<MissingAssetsReport> {
   const references = await collectAssetReferences(db)
@@ -368,7 +376,10 @@ export async function findMissingAssets(db: Queryable, assetsDir?: string): Prom
   const items: MissingAssetItem[] = []
   for (const assetId of assetIds) {
     const row = registered.get(assetId)
-    const fileExists = fileChecked && row?.file_path ? existsSync(path.join(assetsDir as string, row.file_path)) : null
+    const fileExists =
+      fileChecked && row?.file_path
+        ? existsWithinDir(assetsDir as string, row.file_path)
+        : null
     let reason: MissingAssetItem['reason'] | null = null
     if (!row) reason = 'unregistered'
     else if (row.status !== 'approved' && row.status !== 'published') reason = 'not_approved'

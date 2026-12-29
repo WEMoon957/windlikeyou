@@ -14,6 +14,7 @@ import {
   writeFortuneEntries,
 } from '../lib/eventPlay'
 import type { FortuneEntry, KeyValueStore } from '../lib/eventPlay'
+import { useNotice } from '../lib/useNotice'
 import EventSlip from './EventSlip'
 
 interface EventFortuneProps {
@@ -36,6 +37,7 @@ export default function EventFortune({
   store = browserStore,
 }: EventFortuneProps) {
   const [entries, setEntries] = useState<FortuneEntry[]>(() => readFortuneEntries(store, event.id))
+  const [notice, setNotice] = useNotice()
 
   const view = fortuneView(entries, today)
   const revealed = view.state === 'revealed' && view.entry !== null
@@ -47,9 +49,13 @@ export default function EventFortune({
     if (locked) return
     const result = drawFortune(entries, today, fortune.draws.length, now)
     if (result.alreadyDrawn || !result.entry) return
+    if (!writeFortuneEntries(store, event.id, result.entries)) {
+      setNotice('浏览器拒绝写入本地存储，今日的祝签没能保存。')
+      return
+    }
+    setNotice('')
     setEntries(result.entries)
-    writeFortuneEntries(store, event.id, result.entries)
-  }, [entries, event.id, fortune.draws.length, locked, now, store, today])
+  }, [entries, event.id, fortune.draws.length, locked, now, setNotice, store, today])
 
   if (locked) {
     return (
@@ -129,6 +135,8 @@ export default function EventFortune({
           })}
         </ul>
       )}
+
+      {notice && <p className="toast">{notice}</p>}
     </section>
   )
 }

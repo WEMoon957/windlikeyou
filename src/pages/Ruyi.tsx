@@ -4,9 +4,11 @@ import { asset } from '../lib/asset'
 import { hasLetterPrefill, resolveLetterPrefill } from '../lib/letterPrefill'
 import type { LetterDraft } from '../lib/letterPrefill'
 import { safeGetItem, safeSetItem } from '../lib/storage'
+import { prefersReducedMotion } from '../lib/viewport'
 
 const RECIPIENTS = ['若葵', '李俊颖', '萧如玉', '芈琳娜', '李烨', '烈', '苍', '玄霄']
 const STORE_KEY = 'qf-rk:letters'
+const MAX_BODY_LENGTH = 2000
 
 interface Letter {
   id: string
@@ -65,13 +67,43 @@ function letterText(l: Letter) {
   ].join('\n')
 }
 
+/** 返回是否真正复制成功：Clipboard API 不可用或被拒绝时回落到 execCommand，并以其返回值为准 */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch {
+    /* 继续尝试旧式回退 */
+  }
+  try {
+    const ta = document.createElement('textarea')
+    ta.value = text
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '-9999px'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    const ok = typeof document.execCommand === 'function' && document.execCommand('copy')
+    document.body.removeChild(ta)
+    return ok
+  } catch {
+    return false
+  }
+}
+
 export default function Ruyi() {
   const [params] = useSearchParams()
   const [form, setForm] = useState<LetterDraft>({ to: RECIPIENTS[0], title: '', body: '' })
   const [from, setFrom] = useState('')
   const [sealed, setSealed] = useState(false)
   const [letters, setLetters] = useState<Letter[]>(loadLetters)
+  /** 正在编辑的已保存信件：再次保存执行更新而不是复制出一封重复信件 */
+  const [savedId, setSavedId] = useState<string | null>(null)
   const [notice, setNotice] = useState('')
+  const [deleted, setDeleted] = useState<Letter | null>(null)
 
   // 支持从活动页带参进入：?to=&title=&body=
   // 规则见 lib/letterPrefill：玩家已经写下的内容一律不覆盖
@@ -92,24 +124,23 @@ export default function Ruyi() {
   }, [params])
 
   useEffect(() => {
-    // 存储不可用（隐私模式/配额满）时静默降级，不能让异常冒泡导致白屏
-    if (!safeSetItem(STORE_KEY, JSON.stringify(letters))) {
-      setNotice('浏览器拒绝写入本地存储，信件无法保存')
-    }
-  }, [letters])
-
-  useEffect(() => {
     if (!notice) return
-    const id = window.setTimeout(() => setNotice(''), 2400)
+    const id = window.setTimeout(() => setNotice(''), 2600)
     return () => window.clearTimeout(id)
   }, [notice])
+
+  useEffect(() => {
+    if (!deleted) return
+    const id = window.setTimeout(() => setDeleted(null), 5000)
+    return () => window.clearTimeout(id)
+  }, [deleted])
 
   const draft: Letter = useMemo(
     () => ({
       id: '',
       to: form.to,
       title: form.title.trim(),
-      body: form.body.trim(),
+      body: form.body.trim().slice(0, MAX_BODY_LENGTH),
       from: from.trim(),
       date: today(),
     }),
@@ -117,6 +148,17 @@ export default function Ruyi() {
   )
 
   const valid = draft.title.length > 0 && draft.body.length > 0
+  const editingSaved = savedId !== null && letters.some((l) => l.id === savedId)
+
+  /** 先写入成功再更新界面；失败时保留原状态并提示，不再出现“界面已保存、刷新即消失” */
+  const persistLetters = (next: Letter[]): boolean => {
+    if (!safeSetItem(STORE_KEY, JSON.stringify(next))) {
+      setNotice('浏览器拒绝写入本地存储，信件未能保存')
+      return false
+    }
+    setLetters(next)
+    return true
+  }
 
   const generate = () => {
     if (!valid) {
@@ -132,43 +174,61 @@ export default function Ruyi() {
       setNotice('请先写下标题与正文')
       return
     }
-    setLetters((prev) => [{ ...draft, id: newLetterId() }, ...prev])
+    if (editingSaved && savedId) {
+      const next = letters.map((l) =>
+        l.id === savedId
+          ? { ...l, to: draft.to, title: draft.title, body: draft.body, from: draft.from, date: draft.date }
+          : l,
+      )
+      if (!persistLetters(next)) return
+      setNotice('已更新保存的信件')
+      return
+    }
+    const id = newLetterId()
+    if (!persistLetters([{ ...draft, id }, ...letters])) return
+    setSavedId(id)
     setNotice('已保存到本地')
   }
 
   const copy = async (l: Letter) => {
-    const text = letterText(l)
-    try {
-      await navigator.clipboard.writeText(text)
-    } catch {
-      const ta = document.createElement('textarea')
-      ta.value = text
-      ta.style.position = 'fixed'
-      ta.style.opacity = '0'
-      document.body.appendChild(ta)
-      ta.select()
-      document.execCommand('copy')
-      document.body.removeChild(ta)
-    }
-    setNotice('已复制到剪贴板')
+    const ok = await copyText(letterText(l))
+    setNotice(ok ? '已复制到剪贴板' : '复制失败，请手动选择文本复制')
   }
 
   const remove = (id: string) => {
-    setLetters((prev) => prev.filter((l) => l.id !== id))
-    setNotice('已删除')
+    const target = letters.find((l) => l.id === id)
+    if (!target) return
+    if (!persistLetters(letters.filter((l) => l.id !== id))) return
+    if (savedId === id) setSavedId(null)
+    setNotice('')
+    setDeleted(target)
+  }
+
+  const undoRemove = () => {
+    if (!deleted) return
+    const next = [deleted, ...letters.filter((l) => l.id !== deleted.id)]
+    if (!persistLetters(next)) {
+      setDeleted(null)
+      return
+    }
+    setDeleted(null)
+    setNotice('已恢复被删除的信件')
   }
 
   const open = (l: Letter) => {
     setForm({ to: l.to, title: l.title, body: l.body })
     setFrom(l.from)
     setSealed(true)
-    window.scrollTo({ top: 0, behavior: 'smooth' })
+    setSavedId(l.id)
+    setNotice('')
+    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
   }
 
   const reset = () => {
-    setForm((prev) => ({ ...prev, title: '', body: '' }))
+    setForm({ to: RECIPIENTS[0], title: '', body: '' })
     setFrom('')
     setSealed(false)
+    setSavedId(null)
     setNotice('信笺已清空')
   }
 
@@ -188,7 +248,7 @@ export default function Ruyi() {
       </header>
 
       <figure className="banner">
-        <img src={asset('images/scenes/ruyi-workshop.webp')} alt="如意坊书房：青灯、信笺与窗外的红枫" />
+        <img src={asset('images/scenes/ruyi-workshop.webp')} alt="如意坊书房：青灯、信笺与窗外的红枫" width={1920} height={1080} />
       </figure>
 
       <div className="ruyi-grid">
@@ -198,7 +258,10 @@ export default function Ruyi() {
             <select
               id="letter-to"
               value={form.to}
-              onChange={(e) => setForm((prev) => ({ ...prev, to: e.target.value }))}
+              onChange={(e) => {
+                setForm((prev) => ({ ...prev, to: e.target.value }))
+                setSealed(false)
+              }}
             >
               {RECIPIENTS.map((r) => (
                 <option key={r} value={r}>
@@ -224,9 +287,15 @@ export default function Ruyi() {
           </div>
 
           <div className="field">
-            <label htmlFor="letter-body">正文</label>
+            <div className="field-label-row">
+              <label htmlFor="letter-body">正文</label>
+              <span className="field-count">
+                {form.body.length} / {MAX_BODY_LENGTH}
+              </span>
+            </div>
             <textarea
               id="letter-body"
+              maxLength={MAX_BODY_LENGTH}
               placeholder="有些心意，写下来，才送得到。"
               value={form.body}
               onChange={(e) => {
@@ -253,9 +322,9 @@ export default function Ruyi() {
               生成信件
             </button>
             <button type="button" className="btn" onClick={save}>
-              保存到本地
+              {editingSaved ? '更新已保存信件' : '保存到本地'}
             </button>
-            <button type="button" className="btn" onClick={() => copy(draft)} disabled={!valid}>
+            <button type="button" className="btn" onClick={() => void copy({ ...draft, id: 'draft' })} disabled={!valid}>
               复制全文
             </button>
             <button type="button" className="btn" onClick={reset}>
@@ -298,13 +367,13 @@ export default function Ruyi() {
                   <p className="saved-body">{l.body}</p>
                 </div>
                 <div className="saved-actions">
-                  <button className="btn btn-sm" onClick={() => open(l)}>
+                  <button type="button" className="btn btn-sm" onClick={() => open(l)}>
                     查看
                   </button>
-                  <button className="btn btn-sm" onClick={() => copy(l)}>
+                  <button type="button" className="btn btn-sm" onClick={() => void copy(l)}>
                     复制
                   </button>
-                  <button className="btn btn-sm danger" onClick={() => remove(l.id)}>
+                  <button type="button" className="btn btn-sm danger" onClick={() => remove(l.id)}>
                     删除
                   </button>
                 </div>
@@ -314,6 +383,14 @@ export default function Ruyi() {
         )}
       </section>
 
+      {deleted && (
+        <div className="toast toast-action" role="status">
+          <span>已删除信件「{deleted.title}」</span>
+          <button type="button" onClick={undoRemove}>
+            撤销
+          </button>
+        </div>
+      )}
       {notice && <p className="toast">{notice}</p>}
     </div>
   )

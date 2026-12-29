@@ -3,12 +3,36 @@
 .g-wrap {
   max-width: var(--max-w);
   margin: 0 auto;
-  padding: 40px 24px 24px;
+  padding: 28px 24px 24px;
+}
+
+/* 页头改为一行式：标题在左，模式与音乐控件在右，首屏高度大幅压缩 */
+.g-topline {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
 }
 
 .g-head {
-  margin-bottom: 20px;
-  text-align: center;
+  margin-bottom: 0;
+  text-align: left;
+}
+
+.g-head-meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.g-head-meta .g-bgm {
+  margin: 0;
+  padding: 6px 12px;
+  gap: 8px 14px;
 }
 
 .g-kicker {
@@ -19,19 +43,24 @@
 }
 
 .g-title {
-  margin: 10px 0 6px;
+  margin: 4px 0 0;
   color: #f7f0e3;
-  font-size: clamp(28px, 4.2vw, 46px);
+  font-size: clamp(24px, 3.4vw, 34px);
   font-weight: 700;
-  letter-spacing: 0.28em;
-  text-indent: 0.28em;
+  letter-spacing: 0.2em;
+  text-indent: 0.2em;
 }
 
 .g-phase {
+  display: inline-block;
   margin: 0;
+  padding: 3px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
   color: var(--muted);
   font-size: 12px;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.24em;
+  white-space: nowrap;
 }
 
 .g-notice {
@@ -654,14 +683,42 @@
 
 @media (max-width: 760px) {
   .g-wrap {
-    padding: 28px 16px 16px;
+    padding: 20px 16px 16px;
   }
 
+  .g-topline {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .g-head-meta {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .g-title {
+    font-size: 26px;
+    letter-spacing: 0.16em;
+    text-indent: 0.16em;
+  }
+
+  /* 标签页改为横向滚动，避免在手机上堆成两三行把主体内容挤到首屏之外 */
   .g-tabs {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
     gap: 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .g-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   .g-tabs a {
+    flex: 0 0 auto;
     padding: 7px 10px;
     font-size: 13px;
   }

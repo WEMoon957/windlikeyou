@@ -49,6 +49,8 @@ export interface HttpGameApiOptions {
   makeIdempotencyKey?: () => string
   /** Bearer 令牌保管（测试可注入内存实现） */
   tokenStore?: TokenStore
+  /** 单次请求超时（毫秒）；0 表示不限制。默认 15 秒 */
+  timeoutMs?: number
 }
 
 const defaultKey = (): string => {
@@ -70,6 +72,7 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
   const doFetch: typeof fetch = options.fetchImpl ?? ((...args) => fetch(...args))
   const newKey = options.makeIdempotencyKey ?? defaultKey
   const tokens = options.tokenStore ?? createTokenStore()
+  const timeoutMs = options.timeoutMs ?? 15000
 
   const request = async <T>(
     method: string,
@@ -84,16 +87,25 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
     if (token) headers.authorization = `Bearer ${token}`
 
     let res: Response
+    const controller = new AbortController()
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined
     try {
       res = await doFetch(`${base}${path}`, {
         method,
         headers,
         credentials: 'include',
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: controller.signal,
       })
     } catch (reason) {
+      if (controller.signal.aborted) {
+        // 请求超时：与断网分开提示，同样可重试
+        throw new GameApiError('TIMEOUT', '请求超时，请检查网络后重试', 0, reason, true)
+      }
       // 断网 / DNS / CORS 预检失败等：统一成可重试的本地化错误，界面不直接暴露 "Failed to fetch"
       throw new GameApiError('NETWORK_ERROR', '无法连接游戏服务，请检查网络后重试', 0, reason, true)
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
 
     if (res.status === 204) return undefined as T

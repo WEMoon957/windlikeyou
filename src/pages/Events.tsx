@@ -24,11 +24,12 @@ import {
   toLocalDateKey,
   windowStatus,
 } from '../lib/festival'
+import { useNotice } from '../lib/useNotice'
 import { useEventNow } from '../lib/useEventNow'
-import { useIsCompactViewport } from '../lib/viewport'
+import { prefersReducedMotion, useIsCompactViewport } from '../lib/viewport'
 
 export default function Events() {
-  // 当前日期：挂载时取一次，页面重新可见时再取一次，跨零点不会把昨天当成今天
+  // 当前日期：挂载时取一次，本地零点自动刷新，页面重新可见时再取一次
   const now = useEventNow()
   const today = useMemo(() => toLocalDateKey(now), [now])
   const compact = useIsCompactViewport()
@@ -59,7 +60,9 @@ export default function Events() {
     const id = location.hash.replace(/^#/, '')
     if (!id) return
     const timer = window.setTimeout(() => {
-      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+      document
+        .getElementById(id)
+        ?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     }, 0)
     return () => window.clearTimeout(timer)
   }, [location.hash])
@@ -126,9 +129,6 @@ export default function Events() {
         </section>
       )}
 
-      <p className="event-note">
-        活动内容由作者维护：新增节日只需在 src/data/events.ts 中加一项，并在 public/images/events/ 放好配图。
-      </p>
     </div>
   )
 }
@@ -154,6 +154,7 @@ export function EventPanel({
 }: EventPanelProps) {
   const status = windowStatus(now, event.window.from, event.window.to)
   const [store, setStore] = useState<LegacyDrawRecord>(() => readLegacyDraws(kv, event.id))
+  const [notice, setNotice] = useNotice()
 
   const day = useMemo(() => (event.solstice ? shujiuDay(now, event.solstice) : 0), [event.solstice, now])
   const period = shujiuPeriod(day)
@@ -166,9 +167,13 @@ export function EventPanel({
     if (locked || !event.game || todayIndex < 0) return
     const drawn = store.drawn.includes(todayIndex) ? store.drawn : [...store.drawn, todayIndex]
     const next: LegacyDrawRecord = { drawn, lastDate: today }
-    writeLegacyDraws(kv, event.id, next)
+    if (!writeLegacyDraws(kv, event.id, next)) {
+      setNotice('浏览器拒绝写入本地存储，今日抽签没能保存。')
+      return
+    }
+    setNotice('')
     setStore(next)
-  }, [event.game, event.id, kv, locked, store.drawn, today, todayIndex])
+  }, [event.game, event.id, kv, locked, setNotice, store.drawn, today, todayIndex])
 
   const letterHref = useMemo(() => {
     if (!event.letter) return '/ruyi'
@@ -187,7 +192,7 @@ export function EventPanel({
     if (!event.cta) return
     document.getElementById(`${event.id}-${event.cta.target}`)?.scrollIntoView({
       block: 'start',
-      behavior: 'smooth',
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     })
   }, [event.cta, event.id])
 
@@ -201,7 +206,14 @@ export function EventPanel({
     <article className={`event-panel${locked ? ' is-archive' : ''}`} id={event.id}>
       {/* 海报式头图：图上叠字，标题不再重复 */}
       <header className={`event-poster${event.blessing ? ' is-rich' : ''}`}>
-        <img className="event-poster-img" src={asset(event.image)} alt={event.imageAlt} />
+        <img
+          className="event-poster-img"
+          src={asset(event.image)}
+          alt={event.imageAlt}
+          width={1920}
+          height={1080}
+          decoding="async"
+        />
         <div className="event-poster-veil" aria-hidden="true" />
         <div className="event-poster-text">
           <p className="event-poster-kicker">
@@ -322,6 +334,7 @@ export function EventPanel({
               </div>
             </>
           )}
+          {notice && <p className="toast">{notice}</p>}
         </section>
       )}
 
@@ -359,7 +372,7 @@ export function EventPanel({
         />
       )}
 
-      {event.wish && <EventWish event={event} wish={event.wish} store={kv} />}
+      {event.wish && <EventWish event={event} wish={event.wish} locked={locked} store={kv} />}
 
       {event.letter && !locked && (
         <section className="event-block">

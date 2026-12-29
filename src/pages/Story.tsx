@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { chapters, findChapter, parseBlocks } from '../data/chapters'
 import { asset } from '../lib/asset'
 import { safeGetItem, safeSetItem } from '../lib/storage'
+import NotFound from './NotFound'
 
 const FONT_SIZES = [16, 18, 20, 22, 24]
 const PREF_KEY = 'qf-rk:reader-pref'
@@ -58,9 +59,8 @@ function RichText({ text }: { text: string }) {
   )
 }
 
-export default function Story() {
-  const { id } = useParams()
-  const chapter = findChapter(id) ?? chapters[0]
+function StoryReader({ chapterId }: { chapterId?: string }) {
+  const chapter = findChapter(chapterId) ?? chapters[0]
   const index = chapters.findIndex((c) => c.id === chapter.id)
   const prev = chapters[index - 1]
   const next = chapters[index + 1]
@@ -137,7 +137,7 @@ export default function Story() {
     <div className={`reader ${pref.night ? 'night' : 'paper'}`} style={{ '--reader-size': `${fontSize}px` } as CSSProperties}>
       <section className="reader-hero">
         <div className="reader-cover">
-          <img src={asset(chapter.cover)} alt={chapter.coverAlt} />
+          <img src={asset(chapter.cover)} alt={chapter.coverAlt} width={1920} height={1080} decoding="async" />
           <div className="reader-cover-overlay">
             <p className="reader-vol">枫国纪事 · {chapter.number}</p>
             <h1 className="reader-title">{chapter.title}</h1>
@@ -256,4 +256,19 @@ export default function Story() {
       {toast && <p className="toast">{toast}</p>}
     </div>
   )
+}
+
+export default function Story() {
+  const { id } = useParams()
+  if (id !== undefined && !findChapter(id)) {
+    return (
+      <NotFound
+        title="章节不存在"
+        note="这篇章节尚未收录，或链接中的章节编号有误。"
+        backTo="/story"
+        backLabel="返回故事目录"
+      />
+    )
+  }
+  return <StoryReader key={id ?? chapters[0].id} chapterId={id} />
 }

@@ -136,6 +136,18 @@ describe('注册与登录', () => {
     expect(rows[0].n).toBe(1)
   })
 
+  it('已注册邮箱的通知邮件同样受 60 秒冷却限制，不会被反复轰炸', async () => {
+    const email = 'notify-cooldown@example.com'
+    await registerAccount(email)
+    const before = ctx.outbox.length
+    expect((await requestCode(email, 'register')).status).toBe(202)
+    expect(ctx.outbox.length).toBe(before + 1)
+
+    // 冷却期内再次请求：静默忽略，不发第二封
+    expect((await requestCode(email, 'register')).status).toBe(202)
+    expect(ctx.outbox.length).toBe(before + 1)
+  })
+
   it('数据库唯一索引兜底：同一邮箱不能存在第二个账号', async () => {
     const email = 'unique@example.com'
     await registerAccount(email)

@@ -21,6 +21,9 @@ const client = () => createClient(ctx)
 describe('内容读取', () => {
   it('章节、场景、线索、结局只返回已发布条目', async () => {
     const c = client()
+    // 线索配图与结局插画：HTTP 模式必须把资产 id 一起返回
+    await ctx.db.query("UPDATE story_clues SET image_asset_id = 'clue-lingxi-trace' WHERE code = 'clue-a'")
+    await ctx.db.query("UPDATE story_endings SET illustration_asset_id = 'end-cover-a' WHERE code = 'end-a'")
     const chapters = (await c.request('GET', '/api/game/chapters')).body
     expect(chapters.map((x: any) => x.id).sort()).toEqual(['ch1', 'ch2'])
     expect(chapters.find((x: any) => x.id === 'ch1')).toMatchObject({ version: 1, playable: true, status: 'published' })
@@ -32,9 +35,13 @@ describe('内容读取', () => {
     expect(clues.map((x: any) => x.id).sort()).toEqual(['clue-a', 'clue-b'])
     expect(clues.find((x: any) => x.id === 'clue-a').relatedCharacterIds).toEqual(['char-a'])
     expect(clues.find((x: any) => x.id === 'clue-a').sceneId).toBe('scene-x')
+    // 线索配图：HTTP 模式必须带上 imageAssetId，否则前端拿不到图
+    expect(clues.find((x: any) => x.id === 'clue-a').imageAssetId).toBe('clue-lingxi-trace')
+    expect(clues.find((x: any) => x.id === 'clue-b').imageAssetId).toBeUndefined()
 
     const endings = (await c.request('GET', '/api/game/endings')).body
     expect(endings.map((x: any) => x.id)).toEqual(['end-a'])
+    expect(endings.find((x: any) => x.id === 'end-a').illustrationAssetId).toBe('end-cover-a')
 
     const characters = (await c.request('GET', '/api/game/characters')).body
     expect(characters.map((x: any) => x.id)).toEqual(['char-a', 'char-b'])

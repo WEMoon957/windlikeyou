@@ -8,6 +8,7 @@ import { useCallback, useState } from 'react'
 import type { FestivalEvent, FestivalGift } from '../data/events'
 import { browserStore, giftView, openGift, readGiftEntries, writeGiftEntries } from '../lib/eventPlay'
 import type { GiftEntry, KeyValueStore } from '../lib/eventPlay'
+import { useNotice } from '../lib/useNotice'
 
 interface EventGiftProps {
   event: FestivalEvent
@@ -46,6 +47,7 @@ export default function EventGift({
   store = browserStore,
 }: EventGiftProps) {
   const [entries, setEntries] = useState<GiftEntry[]>(() => readGiftEntries(store, event.id))
+  const [notice, setNotice] = useNotice()
 
   const view = giftView(entries, today)
   const opened = view.state === 'revealed' && view.entry !== null
@@ -57,9 +59,13 @@ export default function EventGift({
     if (locked) return
     const result = openGift(entries, today, gift.gifts.length, now)
     if (result.alreadyDrawn || !result.entry) return
+    if (!writeGiftEntries(store, event.id, result.entries)) {
+      setNotice('浏览器拒绝写入本地存储，今日的礼物没能保存。')
+      return
+    }
+    setNotice('')
     setEntries(result.entries)
-    writeGiftEntries(store, event.id, result.entries)
-  }, [entries, event.id, gift.gifts.length, locked, now, store, today])
+  }, [entries, event.id, gift.gifts.length, locked, now, setNotice, store, today])
 
   if (locked) {
     return (
@@ -135,6 +141,8 @@ export default function EventGift({
           })}
         </ul>
       )}
+
+      {notice && <p className="toast">{notice}</p>}
     </section>
   )
 }

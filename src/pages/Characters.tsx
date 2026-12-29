@@ -15,14 +15,20 @@ export default function Characters() {
       </header>
 
       <figure className="banner">
-        <img src={asset('images/scenes/tingyu-palace.webp')} alt="听雨殿：窗前的箜篌与落枫" />
+        <img
+          src={asset('images/scenes/tingyu-palace.webp')}
+          alt="听雨殿：窗前的箜篌与落枫"
+          width={1920}
+          height={1080}
+          decoding="async"
+        />
       </figure>
 
       <section className="char-grid">
         {characters.map((c) => (
           <Link key={c.id} to={`/characters/${c.id}`} className="char-card">
             <div className="char-thumb">
-              <img src={asset(c.image)} alt={`${c.name}立绘`} loading="lazy" />
+              <img src={asset(c.image)} alt={`${c.name}立绘`} width={1350} height={1800} loading="lazy" decoding="async" />
             </div>
             <div className="char-body">
               <h2 className="char-name">{c.name}</h2>

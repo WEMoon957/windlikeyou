@@ -23,7 +23,7 @@ export default function GameStory() {
     <section>
       <h2 className="g-section-title">章节列表</h2>
       <p className="g-note">
-        已开放的可玩章节以视觉小说形式呈现：场景背景、人物立绘、关键插画与分支选项都由剧情数据驱动。其余章节待作者确认改编内容。
+        已开放的章节以视觉小说形式呈现：场景背景、人物立绘、关键插画与分支选项贯穿其中；其余章节尚在改编中，敬请期待。
       </p>
 
       {loading ? (

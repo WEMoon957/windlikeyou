@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { gameApi } from '../api'
-import type { CharacterEntry, ClueSummary, PendingPlaceholder, SceneSummary } from '../api/contract'
+import type { CharacterEntry, ClueSummary, SceneSummary } from '../api/contract'
 import { getPlayableAsset, listAssets, resolveAssetUrl } from '../assets/registry'
 import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
 import { useGame } from '../GameContext'
@@ -17,7 +17,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 interface CluePageData {
   clues: ClueSummary[]
-  pending: PendingPlaceholder[]
   characters: CharacterEntry[]
   scenes: SceneSummary[]
 }
@@ -26,8 +25,6 @@ export default function GameClues() {
   const { profile, refresh, mode, ready, error: contextError } = useGame()
   const copy = gameModeCopy(mode)
   const [filter, setFilter] = useState<Filter>('all')
-  const [busyId, setBusyId] = useState<string | null>(null)
-  const [toast, setToast] = useState('')
 
   const {
     data,
@@ -36,26 +33,18 @@ export default function GameClues() {
     reload,
   } = useAsyncResource<CluePageData>(
     useCallback(async () => {
-      const [clues, pending, characters, scenes] = await Promise.all([
+      const [clues, characters, scenes] = await Promise.all([
         gameApi.listClues(),
-        gameApi.listPendingPlaceholders(),
         gameApi.listCharacters(),
         gameApi.listScenes(),
       ])
-      return { clues, pending, characters, scenes }
+      return { clues, characters, scenes }
     }, []),
     [],
     { fallbackError: '线索档案载入失败' },
   )
 
-  useEffect(() => {
-    if (!toast) return
-    const id = window.setTimeout(() => setToast(''), 2600)
-    return () => window.clearTimeout(id)
-  }, [toast])
-
   const clues = data?.clues ?? []
-  const pending = data?.pending ?? []
   const characters = data?.characters ?? []
   const scenes = data?.scenes ?? []
 
@@ -75,23 +64,6 @@ export default function GameClues() {
   const retry = useCallback(() => {
     void Promise.all([reload(), refresh()])
   }, [reload, refresh])
-
-  const collect = async (id: string) => {
-    if (mode === 'http') {
-      setToast('线索由剧情事件发放，不能手动收录')
-      return
-    }
-    setBusyId(id)
-    try {
-      const r = await gameApi.collectClue(id)
-      await refresh()
-      setToast(r.idempotent ? '该线索已在档案中，未重复发放' : '已收录到档案')
-    } catch (e) {
-      setToast(e instanceof Error ? e.message : '收录失败')
-    } finally {
-      setBusyId(null)
-    }
-  }
 
   return (
     <section>
@@ -133,13 +105,25 @@ export default function GameClues() {
             <div className="g-list">
               {visible.map((c) => {
                 const collected = collectedIds.includes(c.id)
+                if (!collected) {
+                  return (
+                    <article className="g-item g-clue-locked" key={c.id}>
+                      <div className="g-item-head">
+                        <h3 className="g-item-title">未解锁线索</h3>
+                        <span className="g-badge">未收录</span>
+                      </div>
+                      <p className="g-item-text">继续推进剧情，由剧情事件解锁这条线索。</p>
+                    </article>
+                  )
+                }
+
                 const scene = sceneName(c.sceneId)
                 const image = resolveAssetUrl(c.imageAssetId)
                 return (
                   <article className="g-item" key={c.id}>
                     <div className="g-item-head">
                       <h3 className="g-item-title">{c.title}</h3>
-                      <span className="g-badge">{collected ? '已收录' : '未收录'}</span>
+                      <span className="g-badge">已收录</span>
                       <span className="g-item-meta">{c.source}</span>
                     </div>
                     {image ? (
@@ -153,17 +137,6 @@ export default function GameClues() {
                           人物 · {characterName(id)}
                         </span>
                       ))}
-                    </div>
-                    <div className="g-item-actions">
-                      {mode === 'http' ? (
-                        <button className="g-btn" disabled>
-                          {collected ? '已收录' : '由剧情事件获得'}
-                        </button>
-                      ) : (
-                        <button className="g-btn" onClick={() => void collect(c.id)} disabled={collected || busyId === c.id}>
-                          {collected ? '已收录' : busyId === c.id ? '收录中…' : '（原型）收录到档案'}
-                        </button>
-                      )}
                     </div>
                   </article>
                 )
@@ -186,20 +159,8 @@ export default function GameClues() {
               ))}
             </div>
           </div>
-
-          <div className="g-panel">
-            <h2>待作者确认（{pending.length}）</h2>
-            <p className="g-note">以下设定以 pending_author 占位，不进入发布版本，也不在上方显示内容。</p>
-            <ul className="g-pending">
-              {pending.map((p) => (
-                <li key={p.id}>{p.title}</li>
-              ))}
-            </ul>
-          </div>
         </>
       )}
-
-      {toast && <p className="g-toast">{toast}</p>}
     </section>
   )
 }

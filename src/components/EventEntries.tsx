@@ -1,16 +1,15 @@
 /**
  * 首页的常驻活动入口：正在进行的活动并列成卡片，点进对应活动。
- *
- * 弹窗一次会话只弹一个，剩下的活动靠这里的入口进入，不会漏掉。
+ * 使用 useEventNow 在本地零点自动刷新，跨年夜打开首页也能在 1 月 1 日自动看到新活动。
  */
-import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { FESTIVAL_CATEGORY, festivalEvents } from '../data/events'
 import { ongoingEvents } from '../lib/eventPromo'
 import { formatWindowLabel } from '../lib/festival'
+import { useEventNow } from '../lib/useEventNow'
 
 export default function EventEntries() {
-  const now = useMemo(() => new Date(), [])
+  const now = useEventNow()
   const active = ongoingEvents(festivalEvents, now)
 
   if (active.length === 0) return null

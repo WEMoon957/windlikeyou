@@ -63,7 +63,7 @@ describe('元旦活动数据', () => {
     expect(event.title).toBe('岁启新元')
     expect(event.window).toEqual({ from: '01-01', to: '01-01' })
     expect(event.solstice).toBeUndefined()
-    expect(event.image).toBe('images/events/new-year-hero.jpg')
+    expect(event.image).toBe('images/events/new-year-hero.webp')
     expect(event.imageAlt.length).toBeGreaterThan(10)
     expect(event.blessing).toContain('新岁')
     expect(event.cta).toEqual({ label: '进入活动', target: 'lantern' })

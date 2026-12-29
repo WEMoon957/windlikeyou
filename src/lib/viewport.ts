@@ -7,6 +7,11 @@ export function isCompactWidth(width: number): boolean {
   return Number.isFinite(width) && width <= COMPACT_BREAKPOINT
 }
 
+/** 用户是否更偏好减少动态效果（尊重系统设置；平滑滚动也应随之关闭） */
+export function prefersReducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
 /** 枫灯数量：PC 端七盏，移动端五盏（少两盏，动画更轻） */
 export function lanternCount(compact: boolean): number {
   return compact ? 5 : 7

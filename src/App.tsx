@@ -1,7 +1,9 @@
 import { Suspense, lazy } from 'react'
-import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { HashRouter, Route, Routes } from 'react-router-dom'
 import Layout from './components/Layout'
+import RouteMeta from './components/RouteMeta'
 import ScrollToTop from './components/ScrollToTop'
+import NotFound from './pages/NotFound'
 import CharacterDetail from './pages/CharacterDetail'
 import Characters from './pages/Characters'
 import Events from './pages/Events'
@@ -28,6 +30,7 @@ export default function App() {
   return (
     <HashRouter>
       <ScrollToTop />
+      <RouteMeta />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route element={<Layout />}>
@@ -58,8 +61,8 @@ export default function App() {
             <Route path="endings" element={<GameEndings />} />
             <Route path="progress" element={<GameProgress />} />
           </Route>
+          <Route path="*" element={<NotFound />} />
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </HashRouter>
   )

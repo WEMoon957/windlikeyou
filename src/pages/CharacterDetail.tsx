@@ -1,12 +1,22 @@
-import { Link, Navigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { characters, findCharacter } from '../data/characters'
 import { asset } from '../lib/asset'
+import NotFound from './NotFound'
 
 export default function CharacterDetail() {
   const { id } = useParams()
   const character = findCharacter(id)
 
-  if (!character) return <Navigate to="/characters" replace />
+  if (!character) {
+    return (
+      <NotFound
+        title="人物不存在"
+        note="这位人物尚未载入人物志，或链接中的人物编号有误。"
+        backTo="/characters"
+        backLabel="返回人物志"
+      />
+    )
+  }
 
   const index = characters.findIndex((c) => c.id === character.id)
   const prev = characters[(index - 1 + characters.length) % characters.length]
@@ -20,7 +30,7 @@ export default function CharacterDetail() {
 
       <div className="detail">
         <figure className="detail-figure">
-          <img src={asset(character.image)} alt={`${character.name}立绘`} />
+          <img src={asset(character.image)} alt={`${character.name}立绘`} width={1350} height={1800} decoding="async" />
           <figcaption>
             {character.name} · {character.faction}
           </figcaption>
@@ -75,7 +85,7 @@ export default function CharacterDetail() {
             </ul>
           </section>
 
-          <nav className="detail-nav">
+          <nav className="detail-nav" aria-label="人物切换">
             <Link to={`/characters/${prev.id}`}>← {prev.name}</Link>
             <Link to={`/characters/${next.id}`}>{next.name} →</Link>
           </nav>

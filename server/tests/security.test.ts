@@ -132,6 +132,8 @@ describe('审计与迁移的完整性', () => {
         '0003_historical_events.sql',
         '0004_historical_event_media.sql',
         '0005_p0_integrity_fixes.sql',
+        '0006_clue_image_assets.sql',
+        '0007_email_notify_purpose.sql',
       ]
       expect(first.applied).toEqual(all)
       const second = await runMigrations(db)

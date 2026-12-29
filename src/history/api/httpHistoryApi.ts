@@ -12,6 +12,8 @@ export interface HttpHistoryApiOptions {
   /** API 根地址；同源部署留空，跨源部署时填完整地址 */
   baseUrl?: string
   fetchImpl?: typeof fetch
+  /** 单次请求超时（毫秒）；0 表示不限制。默认 15 秒 */
+  timeoutMs?: number
 }
 
 interface RequestOptions {
@@ -40,16 +42,25 @@ const invalidResponse = (): never => {
 export function createHttpHistoryApi(options: HttpHistoryApiOptions = {}): HistoryApi {
   const base = (options.baseUrl ?? '').replace(/\/+$/, '')
   const doFetch: typeof fetch = options.fetchImpl ?? ((...args) => fetch(...args))
+  const timeoutMs = options.timeoutMs ?? 15000
 
   const request = async (path: string, opts: RequestOptions = {}): Promise<RawResponse> => {
     let res: Response
+    const controller = new AbortController()
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined
     try {
       res = await doFetch(`${base}${path}`, {
         method: 'GET',
         headers: { accept: 'application/json' },
+        signal: controller.signal,
       })
     } catch (reason) {
+      if (controller.signal.aborted) {
+        throw new HistoryApiError('TIMEOUT', '请求超时，请稍后重试', 0, reason, true)
+      }
       throw new HistoryApiError('NETWORK_ERROR', '无法连接史册服务，请稍后重试', 0, reason, true)
+    } finally {
+      if (timer !== undefined) clearTimeout(timer)
     }
 
     // 详情 404 直接视为「不存在」，无需解析错误体

@@ -121,15 +121,6 @@ export default function GameProgress() {
     })
   }
 
-  const bind = (e: FormEvent) => {
-    e.preventDefault()
-    void run(async () => {
-      const r = await gameApi.bindAccount(email)
-      setEmail('')
-      return r.message
-    })
-  }
-
   const sendCode = (purpose: 'register' | 'bind') =>
     void run(async () => {
       await gameApi.sendVerificationCode(email, purpose)
@@ -327,24 +318,8 @@ export default function GameProgress() {
         </div>
       ) : (
         <div className="g-panel">
-          <h2>账号绑定（占位）</h2>
-          <form className="g-bind" onSubmit={bind}>
-            <div className="g-field">
-              <label htmlFor="bind-email">邮箱</label>
-              <input
-                id="bind-email"
-                className="g-input"
-                type="email"
-                placeholder="name@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-              />
-            </div>
-            <button className="g-btn" type="submit" disabled={busy || email.trim() === ''}>
-              绑定账号
-            </button>
-          </form>
-          <p className="g-note">原型阶段为占位流程：不接入后端，也不保存任何账号信息。</p>
+          <h2>账号</h2>
+          <p className="g-note">当前为本地模式：进度保存在本机浏览器，账号绑定与跨设备同步需切换云端模式后使用。</p>
         </div>
       )}
 
@@ -352,7 +327,7 @@ export default function GameProgress() {
         <div className="g-panel">
           <h2>本机数据迁移</h2>
           <p className="g-note">
-            只迁移本机游戏数据（qf-game:*），不影响如意坊信件与阅读进度（qf-rk:*）。云端存档默认不被覆盖。
+            只迁移本机游戏数据，不影响如意坊信件与阅读进度；云端存档默认不被覆盖。
           </p>
           {migrationDone && <p className="g-note">{migrationDone}</p>}
           {!preview ? (
@@ -498,13 +473,6 @@ export default function GameProgress() {
       </div>
 
       <div className="g-panel">
-        <h2>人物关系</h2>
-        <p className="g-note">
-          关系数值与触发事件待作者确认。关系值只能由剧情事件触发，前端只读。
-        </p>
-      </div>
-
-      <div className="g-panel">
         <h2>数据管理</h2>
         {mode === 'http' && session?.account && (
           <div className="g-field">
@@ -529,7 +497,7 @@ export default function GameProgress() {
         <p className="g-note">
           {mode === 'http'
             ? '只清理当前主体的云端游戏数据；如意坊信件与阅读进度不受影响。'
-            : '只清理游戏数据（qf-game:*），不影响如意坊信件与阅读进度（qf-rk:*）。'}
+            : '只清理游戏数据，不影响如意坊信件与阅读进度。'}
         </p>
       </div>
 

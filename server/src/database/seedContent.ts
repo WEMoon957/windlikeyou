@@ -61,6 +61,8 @@ export interface SeedClue {
   sceneId: string | null
   relatedCharacterIds: string[]
   status: ContentStatus
+  /** 线索配图资产（assetId） */
+  imageAssetId?: string
 }
 
 export interface SeedEnding {
@@ -661,14 +663,27 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     const sceneId = c.sceneId ? (sceneIds.get(c.sceneId) ?? null) : null
     if (c.sceneId && !sceneId) throw new Error(`线索 ${c.id} 引用了不存在的场景 ${c.sceneId}`)
     const r = await tx.query<{ id: string }>(
-      `INSERT INTO story_clues (story_id, code, title, summary, source, scene_id, status, sort_order)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+      `INSERT INTO story_clues
+         (story_id, code, title, summary, source, scene_id, status, sort_order, image_asset_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8, CASE WHEN $9 THEN $10 ELSE NULL END)
        ON CONFLICT (code) DO UPDATE SET
          title = EXCLUDED.title, summary = EXCLUDED.summary, source = EXCLUDED.source,
          scene_id = EXCLUDED.scene_id, status = EXCLUDED.status, sort_order = EXCLUDED.sort_order,
+         image_asset_id = CASE WHEN $9 THEN $10 ELSE story_clues.image_asset_id END,
          deleted_at = NULL, updated_at = now()
        RETURNING id`,
-      [storyId, c.id, c.title, c.summary, c.source, sceneId, c.status, sort++],
+      [
+        storyId,
+        c.id,
+        c.title,
+        c.summary,
+        c.source,
+        sceneId,
+        c.status,
+        sort++,
+        c.imageAssetId !== undefined,
+        c.imageAssetId ?? null,
+      ],
     )
     const clueId = r.rows[0].id
     await tx.query('DELETE FROM story_clue_characters WHERE clue_id = $1', [clueId])

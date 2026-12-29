@@ -68,12 +68,13 @@ export default function EventLantern({
       return
     }
     if (!result.entry) return
+    if (!writeLightEntries(store, event.id, result.entries)) {
+      setNotice('浏览器拒绝写入本地存储，今夜的记录没能留下，灯也没有点亮。')
+      return
+    }
     setNotice('')
     setEntries(result.entries)
-    if (!writeLightEntries(store, event.id, result.entries)) {
-      setNotice('浏览器拒绝写入本地存储，今夜的记录没能留下。')
-    }
-  }, [entries, event.id, lantern.blessings.length, locked, now, store, today])
+  }, [entries, event.id, lantern.blessings.length, locked, now, setNotice, store, today])
 
   return (
     <section className="event-block lantern-block" id={`${event.id}-lantern`}>

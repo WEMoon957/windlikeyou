@@ -364,7 +364,7 @@ export const festivalEvents: FestivalEvent[] = [
     kicker: '岁时 · 一元复始',
     title: '岁启新元',
     window: { from: '01-01', to: '01-01' },
-    image: 'images/events/new-year-hero.jpg',
+    image: 'images/events/new-year-hero.webp',
     imageAlt:
       '枫国新岁元旦的黎明：覆雪的中式宫殿群矗立山巅，金色朝阳从云海升起，檐下悬着朱红灯笼，前景是覆雪的红梅与枫枝',
     blessing: '愿旧岁风霜皆成序章，新岁晨光所照，皆是坦途。',

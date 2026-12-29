@@ -6,7 +6,8 @@ import { useBgm } from './useBgm'
  */
 export function BgmControls() {
   const { enabled, volume, playing, error, setEnabled, setVolume } = useBgm()
-  const statusText = error ? '加载失败' : playing ? '播放中' : '已暂停'
+  // “开启但尚未播放”是首次交互前的等待态，不显示成像是用户主动暂停的“已暂停”
+  const statusText = error ? '加载失败' : playing ? '播放中' : enabled ? '等待播放' : '已关闭'
   const statusClass = error ? 'is-error' : playing ? 'is-playing' : 'is-paused'
   const percent = Math.round(volume * 100)
 
@@ -22,7 +23,7 @@ export function BgmControls() {
         <span className="g-bgm-icon" aria-hidden="true">
           {enabled ? '♪' : '×'}
         </span>
-        {enabled ? '音乐开启' : '音乐关闭'}
+        {enabled ? '音乐 开' : '音乐 关'}
       </button>
 
       <label className="g-bgm-volume">
@@ -53,5 +54,21 @@ export function BgmControls() {
         {statusText}
       </span>
     </div>
+  )
+}
+
+/** 精简开关：供全屏视觉小说顶栏使用，保证进入剧情后仍可随时静音 / 恢复音乐 */
+export function BgmToggleButton({ className = 'vn-topbar-btn' }: { className?: string }) {
+  const { enabled, setEnabled } = useBgm()
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-pressed={enabled}
+      aria-label={enabled ? '关闭背景音乐' : '开启背景音乐'}
+      onClick={() => setEnabled(!enabled)}
+    >
+      {enabled ? '音乐 开' : '音乐 关'}
+    </button>
   )
 }

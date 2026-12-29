@@ -69,7 +69,7 @@ export default function CoverLeaves() {
 
   return (
     <>
-      {phase !== '3d' && <MapleLeaves leaving={phase === 'swap'} />}
+      {phase !== '3d' && <MapleLeaves count={compact ? 12 : 28} compact={compact} leaving={phase === 'swap'} />}
       {Leaves3D ? <Leaves3D compact={compact} onReady={onReady} onError={onError} /> : null}
     </>
   )

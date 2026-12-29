@@ -81,7 +81,13 @@ function TodaySection({ events }: { events: HistoricalEventSummary[] }) {
       {/* 有卷首插画时铺成头图：出血到卡片上沿，底部渐隐进宫廷底色 */}
       {primary?.image && (
         <figure className="today-figure">
-          <img src={asset(primary.image)} alt={primary.imageAlt ?? primary.title} />
+          <img
+            src={asset(primary.image)}
+            alt={primary.imageAlt ?? primary.title}
+            width={1920}
+            height={1080}
+            decoding="async"
+          />
         </figure>
       )}
 
@@ -337,7 +343,7 @@ function TimelineItem({ event }: { event: HistoricalEventSummary }) {
             tabIndex={-1}
             aria-hidden="true"
           >
-            <img src={asset(event.image)} alt="" loading="lazy" />
+            <img src={asset(event.image)} alt="" width={1920} height={1080} loading="lazy" decoding="async" />
           </Link>
         )}
       </div>

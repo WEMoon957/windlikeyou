@@ -222,8 +222,10 @@ export async function listClues(db: Queryable): Promise<ClueSummary[]> {
     status: string
     scene_code: string | null
     character_codes: string[] | null
+    image_asset_id: string | null
   }>(
     `SELECT c.code, c.title, c.summary, c.source, c.status,
+            c.image_asset_id,
             sc.code AS scene_code,
             (SELECT array_agg(ch.code ORDER BY ch.code)
              FROM story_clue_characters cc
@@ -244,12 +246,20 @@ export async function listClues(db: Queryable): Promise<ClueSummary[]> {
     sceneId: r.scene_code,
     relatedCharacterIds: r.character_codes ?? [],
     status: r.status,
+    ...(r.image_asset_id ? { imageAssetId: r.image_asset_id } : {}),
   }))
 }
 
 export async function listEndings(db: Queryable): Promise<EndingSummary[]> {
-  const { rows } = await db.query<{ code: string; title: string; kind: string; description: string; status: string }>(
-    `SELECT e.code, e.title, e.kind, e.description, e.status
+  const { rows } = await db.query<{
+    code: string
+    title: string
+    kind: string
+    description: string
+    status: string
+    illustration_asset_id: string | null
+  }>(
+    `SELECT e.code, e.title, e.kind, e.description, e.status, e.illustration_asset_id
      FROM story_endings e
      JOIN stories s ON s.id = e.story_id AND s.slug = $1
      WHERE e.status = 'published' AND e.deleted_at IS NULL
@@ -262,6 +272,7 @@ export async function listEndings(db: Queryable): Promise<EndingSummary[]> {
     kind: r.kind,
     description: r.description,
     status: r.status,
+    ...(r.illustration_asset_id ? { illustrationAssetId: r.illustration_asset_id } : {}),
   }))
 }
 

@@ -24,7 +24,7 @@ export function gameModeCopy(mode: GameApiMode): GameModeCopy {
     return {
       label: '云端模式',
       phase: '视觉小说样板 · 云端模式',
-      notice: '当前为云端模式：剧情进度与存档保存在服务端，可绑定账号并在不同设备继续；如遇网络异常请稍后重试。',
+      notice: '云端模式：进度与存档保存在服务端，可绑定账号跨设备继续。',
       playerIdLabel: '玩家 ID（云端）',
       playerIdSource: '服务端签发',
       loadErrorTitle: '读取云端数据失败',
@@ -33,7 +33,7 @@ export function gameModeCopy(mode: GameApiMode): GameModeCopy {
   return {
     label: '本地模式',
     phase: '视觉小说样板 · 本地模式',
-    notice: '当前为本地模式：剧情进度保存在本机浏览器（清除浏览器数据即丢失）；云端存档与账号需要后端模式。',
+    notice: '本地模式：进度与存档仅保存在本机浏览器，清除浏览器数据即丢失。',
     playerIdLabel: '游客 ID（本地）',
     playerIdSource: '仅存于本机',
     loadErrorTitle: '读取本地数据失败',

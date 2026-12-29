@@ -42,6 +42,8 @@ const isUniqueViolation = (err: unknown): boolean =>
 export function createAuthRouter(deps: AppDeps): Router {
   const router = Router()
   const authLimit = createRateLimiter(deps.config, { windowMs: MINUTE, max: 10, key: ipKeyFactory(deps.config) })
+  // 游客会话创建同样要限流：否则单个客户端可以无限制造游客主体
+  const sessionLimit = createRateLimiter(deps.config, { windowMs: MINUTE, max: 60, key: ipKeyFactory(deps.config) })
 
   const metaOf = (req: Request): SessionMeta => ({
     userAgent: (req.header('user-agent') ?? '').slice(0, 200) || null,
@@ -62,6 +64,7 @@ export function createAuthRouter(deps: AppDeps): Router {
   // 取得或创建游客会话（对应 getSession）
   router.post(
     '/session',
+    sessionLimit,
     asyncRoute(async (req, res) => {
       noStore(res)
       if (req.auth) {

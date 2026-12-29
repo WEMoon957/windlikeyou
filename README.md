@@ -256,6 +256,9 @@ docs/               API 契约、美术规范、数据库选型
 | `public/images/history/` | 历史事件卷首插画（一事件一图，1920×1080 webp；见 art-spec §9.2） |
 | `server/migrations/0003_historical_events.sql` | `historical_events` 表；`down/0003_historical_events.down.sql` 为回滚脚本 |
 | `server/migrations/0004_historical_event_media.sql` | 卷首插画三列 `image` / `image_alt` / `image_caption` 与「有图必有替代文本」约束；`down/0004_historical_event_media.down.sql` 为回滚脚本 |
+| `server/migrations/0005_p0_integrity_fixes.sql` | 迁移记录幂等键按用户隔离、移除审计表到 users 的外键 |
+| `server/migrations/0006_clue_image_assets.sql` | 线索配图列 `image_asset_id`（HTTP 模式线索图与结局插画） |
+| `server/migrations/0007_email_notify_purpose.sql` | 邮箱验证码用途扩展 `notify`，用于「已注册」通知邮件的冷却占位 |
 | `server/src/modules/history/` | 公开只读接口：`GET /api/game/history/events`、`GET /api/game/history/events/:id` |
 
 规则要点：
@@ -265,7 +268,7 @@ docs/               API 契约、美术规范、数据库选型
 - **数据驱动**：八个门类（皇室大事 / 国家大事 / 人物纪事 / 庆典仪式 / 战争与和平 / 外交事件 / 文化事件 / 世界纪事）与事件级别定义在 `src/history/catalog.ts`，数据库不设分类枚举约束，新增门类只需加一项。
 - **首条事件初始化**：`npm run server:seed` 按 `id` 幂等 upsert `milinna-palace-move`；重复执行不会产生重复行，也不改动 `created_at`。
 - **卷首插画**：每条事件一张图，`image` 写站内相对路径、`imageAlt` 必填、`imageCaption` 可选。详情页作卷首图，时间轴作缩略图，今日大事件作头图，三处共用同一张；无图条目三处都不显示。画面与正文遵守同一条规矩——未载设定不画成定论，需要说明的写进题注。页面装饰（角花、时间轴节点、空状态卷轴）是 `src/history/HistoryArt.tsx` 里内联的手写 SVG，不占静态文件名额。
-- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移；当前最新为 `0005_p0_integrity_fixes.sql`（迁移记录幂等键按用户隔离、移除审计表到 users 的外键，回滚只恢复约束、不删业务数据）。回滚顺序为 0005 → 0004 → 0003；回滚 0004 只撤插画三列，回滚 0003 会删除 `historical_events` 表，执行前请先备份。
+- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移；当前最新为 `0007_email_notify_purpose.sql`（邮箱通知冷却占位），其后依次是 `0006_clue_image_assets.sql`（线索配图列）、`0005_p0_integrity_fixes.sql`（迁移幂等键按用户隔离、移除审计外键）、`0004_historical_event_media.sql`（卷首插画三列）与 `0003_historical_events.sql`（`historical_events` 表）。回滚 0007/0006/0005 只恢复约束、不删业务数据；回滚 0003 会删除 `historical_events` 表，执行前请先备份。
 
 ## 数据一致性约定
 

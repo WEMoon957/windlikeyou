@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { preloadAssets, resolveAssetUrl } from '../../assets/registry'
 import type { EndingSummary, NodeChoice, NodeView } from '../../api/contract'
+import { BgmToggleButton } from '../../audio/BgmControls'
 import { AssetImage } from './AssetImage'
 
 interface VnStageProps {
@@ -64,6 +65,12 @@ export function VnStage({
   // ── 打字机文本 ──
   const [shown, setShown] = useState(0)
   useEffect(() => {
+    // 尊重减少动态效果：直接显示整段文本，不播放打字机
+    const reduce = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reduce) {
+      setShown(node.text.length)
+      return
+    }
     setShown(0)
     const id = window.setInterval(() => {
       setShown((n) => (n >= node.text.length ? n : n + 1))
@@ -133,7 +140,10 @@ export function VnStage({
           返回章节
         </button>
         <span className="vn-topbar-title">{chapterTitle}</span>
-        <span className="vn-topbar-tag">{node.origin === 'original' ? '原创分支' : '正史'}</span>
+        <div className="vn-topbar-actions">
+          <BgmToggleButton />
+          <span className="vn-topbar-tag">{node.origin === 'original' ? '原创分支' : '正史'}</span>
+        </div>
       </header>
 
       <div
@@ -243,7 +253,11 @@ export function VnStage({
               {node.speakerName}
             </span>
           ) : null}
-          <p className={`vn-text ${node.speaker ? '' : 'is-narration'}`}>
+          <p className="vn-sr-only" aria-live="polite" aria-atomic="true">
+            {node.speakerName ? `${node.speakerName}：` : ''}
+            {node.text}
+          </p>
+          <p className={`vn-text ${node.speaker ? '' : 'is-narration'}`} aria-hidden="true">
             {node.text.slice(0, shown)}
             {textDone ? null : <span className="vn-caret" aria-hidden="true" />}
           </p>

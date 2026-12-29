@@ -1,9 +1,10 @@
 import { loreEntries } from '../data/lore'
 import { asset } from '../lib/asset'
+import { prefersReducedMotion } from '../lib/viewport'
 
 export default function Lore() {
   const jump = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    document.getElementById(id)?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })
   }
 
   return (
@@ -44,7 +45,7 @@ export default function Lore() {
               </header>
               <p className="lore-sub">{e.subtitle}</p>
               <figure className="lore-figure">
-                <img src={asset(e.image)} alt={e.caption} loading="lazy" />
+                <img src={asset(e.image)} alt={e.caption} loading="lazy" decoding="async" />
                 <figcaption>{e.caption}</figcaption>
               </figure>
               {e.paragraphs.map((p, i) => (

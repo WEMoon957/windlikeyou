@@ -25,7 +25,15 @@ export function HistoryCharacterLink({ character, showPortrait = false }: Histor
       to={`/characters/${profile.id}`}
     >
       {showPortrait && (
-        <img className="history-person-portrait" src={asset(profile.image)} alt="" loading="lazy" />
+        <img
+          className="history-person-portrait"
+          src={asset(profile.image)}
+          alt=""
+          width={1350}
+          height={1800}
+          loading="lazy"
+          decoding="async"
+        />
       )}
       <span>{character.name}</span>
     </Link>

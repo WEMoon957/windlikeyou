@@ -37,7 +37,7 @@ export function HistoryFigure({ image, alt, caption }: HistoryFigureProps) {
   return (
     <figure className="history-figure">
       <div className="history-figure-frame">
-        <img src={asset(image)} alt={alt} />
+        <img src={asset(image)} alt={alt} width={1920} height={1080} decoding="async" />
         <HistoryCorner className="history-figure-corner is-tl" />
         <HistoryCorner className="history-figure-corner is-tr" />
         <HistoryCorner className="history-figure-corner is-bl" />

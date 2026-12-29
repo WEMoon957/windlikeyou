@@ -22,6 +22,7 @@
 - 运行时形态：单个前台 Node.js 20 进程，监听 `0.0.0.0:$PORT`，`runtime.port` 必须等于实际监听端口；产物根目录只有 `build.output_dir`，外部依赖必须复制进产物。
 - 平台明确要求：有状态数据必须放在外部存储，运行时只能写 `${TMPDIR:-/tmp}`；**禁止部署期数据库迁移**。
 - 密钥注入：文档只提供 `execution_config.runtime.environment`（运行时环境变量），未见独立密钥管理服务；因此 `DATABASE_URL`、`MAIL_WEBHOOK_TOKEN`、`IP_HASH_SALT` 只能通过部署时的运行时环境注入，**不得写入仓库、构建产物或前端**（仓库内 `deploy/execution_config.json` 的 `environment` 保持为空）。
+- 限流取 IP：服务端优先使用平台注入的 `x-request-ip`。只有确认网关会覆盖该请求头时才可保持 `TRUST_REQUEST_IP_HEADER=1`（默认）；若网关会透传客户端自带的同名头，必须置为 `0`，否则攻击者可伪造该头绕过按 IP 的限流。
 - **未验证项（阻塞项）**：文档未承诺函数可向任意外部主机/端口（如 PostgreSQL 5432）发起出网连接，也未说明是否支持固定出口 IP 白名单。该能力必须用一次真实部署验证；若不满足，启用 §8 的独立 API 备用方案。
 
 ## 3. 部署产物（已准备，未部署）
@@ -39,7 +40,7 @@
 
 1. 采购数据库与邮件服务，拿到连接串与令牌。
 2. 在平台运行时环境注入 `deploy/env.example` 中的全部变量（`PORT=8000` 与 `runtime.port` 一致）。
-3. 在**授权后**对生产库执行一次 `npm run server:migrate`（只建表，不含业务数据），再执行 `npm run server:seed`（导入已发布内容，含首条历史大事件 `milinna-palace-move`；内容来源与前端一致）。迁移与种子**不在 `build.sh` 中执行**。迁移如需撤回，只允许回滚最新一个已应用迁移：`npm run server:rollback`：当前最新为 0005（`-- --version 0005_p0_integrity_fixes.sql`，恢复旧约束、不删业务数据），之后才可撤 0004（`-- --version 0004_historical_event_media.sql`，只删插画三列），再撤 0003（`-- --version 0003_historical_events.sql`，会删除 `historical_events` 表），执行前必须先备份。
+3. 在**授权后**对生产库执行一次 `npm run server:migrate`（只建表，不含业务数据），再执行 `npm run server:seed`（导入已发布内容，含首条历史大事件 `milinna-palace-move`；内容来源与前端一致）。迁移与种子**不在 `build.sh` 中执行**。迁移如需撤回，只允许回滚最新一个已应用迁移：`npm run server:rollback`：当前最新为 0007（`-- --version 0007_email_notify_purpose.sql`，恢复原用途约束），之后依次是 0006（`-- --version 0006_clue_image_assets.sql`，撤线索配图列）、0005（`-- --version 0005_p0_integrity_fixes.sql`，恢复旧约束、不删业务数据）、0004（`-- --version 0004_historical_event_media.sql`，只删插画三列），再撤 0003（`-- --version 0003_historical_events.sql`，会删除 `historical_events` 表），执行前必须先备份。
 4. 准备临时源码目录（含 `deploy/build.sh`、`deploy/run.sh`、`package.json`、`package-lock.json`、`src/`、`server/`、`public/`、`index.html`、配置文件），排除 `node_modules`、`dist`、`build`、`.env`、测试产物与凭据。
 5. 创建 FunctionWeb 部署（`deployments create --type function-web`），等待终态；失败时按平台错误码处理，不重试未改动的源码。
 6. 冒烟：`GET /health` 返回 `{"status":"ok"}`；`GET /` 返回首页；`GET /api/health` 返回 `db: ok`；`POST /api/game/session` 签发 HttpOnly Cookie；`GET /api/game/chapters` 只返回已发布章节。

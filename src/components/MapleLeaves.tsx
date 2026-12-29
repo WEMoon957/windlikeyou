@@ -20,10 +20,13 @@ interface Leaf {
 export default function MapleLeaves({
   count = 28,
   leaving = false,
+  compact = false,
 }: {
   count?: number
   /** 3D 版本就绪后淡出 */
   leaving?: boolean
+  /** 移动端：更小、更少、更淡，并避开封面标题安全区 */
+  compact?: boolean
 }) {
   const ref = useRef<HTMLCanvasElement>(null)
 
@@ -54,7 +57,7 @@ export default function MapleLeaves({
     const spawn = (initial: boolean): Leaf => ({
       x: Math.random() * w,
       y: initial ? Math.random() * h : -40,
-      size: 14 + Math.random() * 20,
+      size: compact ? 9 + Math.random() * 10 : 14 + Math.random() * 20,
       vy: 0.25 + Math.random() * 0.55,
       vx: (Math.random() - 0.5) * 0.4,
       rot: Math.random() * Math.PI * 2,
@@ -62,7 +65,7 @@ export default function MapleLeaves({
       sway: Math.random() * Math.PI * 2,
       swayAmp: 0.4 + Math.random() * 0.9,
       color: COLORS[Math.floor(Math.random() * COLORS.length)],
-      alpha: 0.55 + Math.random() * 0.4,
+      alpha: compact ? 0.35 + Math.random() * 0.3 : 0.55 + Math.random() * 0.4,
     })
 
     const leaves: Leaf[] = Array.from({ length: count }, () => spawn(true))
@@ -70,6 +73,8 @@ export default function MapleLeaves({
     const draw = () => {
       ctx.clearRect(0, 0, w, h)
       for (const l of leaves) {
+        // 移动端标题安全区：封面主标题、副标题与按钮所在的中间地带不绘制叶片
+        if (compact && l.x > w * 0.06 && l.x < w * 0.94 && l.y > h * 0.2 && l.y < h * 0.66) continue
         ctx.save()
         ctx.translate(l.x, l.y)
         ctx.rotate(l.rot)
@@ -115,7 +120,7 @@ export default function MapleLeaves({
       cancelAnimationFrame(raf)
       window.removeEventListener('resize', resize)
     }
-  }, [count])
+  }, [compact, count])
 
   return <canvas className={`leaves${leaving ? ' is-leaving' : ''}`} ref={ref} aria-hidden="true" />
 }

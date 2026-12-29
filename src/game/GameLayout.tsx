@@ -30,13 +30,16 @@ export default function GameLayout() {
   return (
     <GameProvider>
       <div className="g-wrap">
-        <header className="g-head">
-          <p className="g-kicker">枫国纪事 · 互动游戏</p>
-          <h1 className="g-title">互动游戏平台</h1>
-          <p className="g-phase">{copy.phase}</p>
-        </header>
-
-        <BgmControls />
+        <div className="g-topline">
+          <header className="g-head">
+            <p className="g-kicker">枫国纪事 · 互动游戏</p>
+            <h1 className="g-title">互动游戏平台</h1>
+          </header>
+          <div className="g-head-meta">
+            <span className="g-phase">{copy.phase}</span>
+            <BgmControls />
+          </div>
+        </div>
 
         <p className={`g-notice ${gameApi.mode === 'http' ? 'is-cloud' : 'is-local'}`}>{copy.notice}</p>
 

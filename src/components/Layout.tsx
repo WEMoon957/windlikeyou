@@ -38,7 +38,7 @@ export default function Layout() {
             <i />
             <i />
           </button>
-          <nav className={`nav-links${open ? ' open' : ''}`}>
+          <nav className={`nav-links${open ? ' open' : ''}`} aria-label="主导航">
             {LINKS.map((l) => (
               <NavLink key={l.to} to={l.to} className={({ isActive }) => (isActive ? 'active' : undefined)}>
                 {l.label}
@@ -48,7 +48,7 @@ export default function Layout() {
         </div>
       </header>
 
-      <main className="main">
+      <main className="main" id="main-content" tabIndex={-1}>
         <Outlet />
       </main>
 

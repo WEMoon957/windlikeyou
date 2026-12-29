@@ -98,6 +98,21 @@ export async function sendVerificationCode(
     [email],
   )
   if (purpose === 'register' && registered.rows.length > 0) {
+    // 通知邮件独立冷却：用 purpose='notify' 的占位行记录，避免与真实验证码混淆
+    const notified = await deps.db.query(
+      `SELECT 1 FROM email_verification_tokens
+       WHERE lower(email) = lower($1) AND purpose = 'notify'
+         AND created_at > now() - make_interval(secs => $2::int)`,
+      [email, CODE_COOLDOWN_SECONDS],
+    )
+    if (notified.rows.length > 0) return
+    await deps.db.withTransaction(async (tx) => {
+      await tx.query(
+        `INSERT INTO email_verification_tokens (email, purpose, token_hash, expires_at, consumed_at)
+         VALUES ($1, 'notify', $2, now() + make_interval(mins => $3::int), now())`,
+        [email, hashToken(newVerificationCode()), CODE_TTL_MINUTES],
+      )
+    })
     await deps.mailer.send({
       to: email,
       subject: '《枫国纪事》账号提示',

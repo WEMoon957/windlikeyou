@@ -23,7 +23,7 @@ export default function GameCharacters() {
       <h2 className="g-section-title">
         角色图鉴{loading || error ? '' : `（${items.length}）`}
       </h2>
-      <p className="g-note">点击卡片展开人物经历。解锁条件待作者确认，当前全部开放。</p>
+      <p className="g-note">点击卡片展开人物经历，当前全部开放。</p>
 
       {loading ? (
         <GameLoading label="正在读取角色图鉴…" />

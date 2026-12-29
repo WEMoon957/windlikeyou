@@ -488,14 +488,16 @@ button {
   z-index: 1;
   width: 100%;
   padding: 26px 26px 24px;
-  background: linear-gradient(180deg, rgba(10, 8, 7, 0) 0%, rgba(10, 8, 7, 0.8) 45%, rgba(10, 8, 7, 0.95) 100%);
+  /* 顶部也要压暗：金色小字会压在明亮立绘上（例如人物志卡片），没有遮罩就看不清 */
+  background: linear-gradient(180deg, rgba(10, 8, 7, 0.72) 0%, rgba(10, 8, 7, 0.9) 45%, rgba(10, 8, 7, 0.97) 100%);
 }
 
 .hub-sub {
   margin: 0;
   font-size: 13px;
   letter-spacing: 0.35em;
-  color: var(--gold);
+  color: var(--gold-soft);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.85);
 }
 
 .hub-title {
@@ -971,6 +973,23 @@ button {
   color: var(--gold);
   font-size: 13px;
   letter-spacing: 0.25em;
+}
+
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-label-row label {
+  margin-bottom: 8px;
+}
+
+.field-count {
+  color: var(--muted);
+  font-size: 12px;
+  letter-spacing: 0.08em;
 }
 
 .field input,
@@ -1519,6 +1538,8 @@ a.reader-nav-item:hover {
 
 .event-panel {
   margin-bottom: 60px;
+  /* 吸顶导航会盖住锚点目标，滚动时预留导航高度 */
+  scroll-margin-top: calc(var(--nav-h) + 24px);
 }
 
 .event-section-title {
@@ -1654,6 +1675,7 @@ a.reader-nav-item:hover {
   margin-top: 42px;
   padding: 34px 36px;
   border: 1px solid var(--line);
+  scroll-margin-top: calc(var(--nav-h) + 24px);
   background: linear-gradient(180deg, rgba(23, 19, 15, 0.86), rgba(14, 12, 11, 0.9));
   text-align: center;
 }
@@ -1805,13 +1827,13 @@ a.reader-nav-item:hover {
 }
 
 .event-slip.is-sealed .event-slip-verse {
-  color: #6b5a48;
+  color: #5a4a39;
   font-size: 18px;
   letter-spacing: 0.12em;
 }
 
 .event-slip.is-sealed .event-slip-wish {
-  color: #7b6a57;
+  color: #5f4f3e;
 }
 
 /* 信笺预览 */
@@ -2031,6 +2053,11 @@ a.reader-nav-item:hover {
   .promo-card {
     animation: none;
   }
+
+  /* 减少动效时不做平滑滚动 */
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 /* ---------- 历史大事件 ---------- */
@@ -2040,6 +2067,12 @@ a.reader-nav-item:hover {
 
 .history-head {
   margin-bottom: 42px;
+  /* 标题、小标与描述统一居中，避免左对齐标题配居中窄行描述 */
+  text-align: center;
+}
+
+.history-head .history-subtitle {
+  text-indent: 0;
 }
 
 .history-subtitle {
@@ -2397,7 +2430,8 @@ a.reader-nav-item:hover {
 }
 
 .filter-chip.is-zero:not(.is-active) {
-  opacity: 0.62;
+  /* 仍要保持可读对比度（此前 0.62 透明度只有 3.98:1） */
+  opacity: 0.88;
 }
 
 /* 时间轴：左侧编年日期，右侧条目；金色细线串联菱形节点 */
@@ -3064,6 +3098,38 @@ a.history-person.has-portrait {
 }
 
 /* ---------- 响应式 ---------- */
+/* 平板窄屏：导航项过多时改用汉堡菜单，避免挤在一条横线上 */
+@media (min-width: 761px) and (max-width: 900px) {
+  .nav-toggle {
+    display: inline-flex;
+  }
+
+  .nav-links {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    gap: 0;
+    max-height: 0;
+    overflow: hidden;
+    background: rgba(14, 12, 11, 0.97);
+    border-bottom: 1px solid var(--line);
+    transition: max-height 0.3s ease;
+  }
+
+  .nav-links.open {
+    max-height: 460px;
+  }
+
+  .nav-links a {
+    padding: 13px 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 15px;
+    letter-spacing: 0.16em;
+  }
+}
+
 @media (min-width: 761px) and (max-width: 980px) {
   .nav-links {
     gap: 16px;
@@ -3782,6 +3848,64 @@ a.history-person.has-portrait {
   color: var(--muted);
   font-size: 12px;
   letter-spacing: 0.1em;
+}
+
+/* ---------- 通用反馈与兜底 ---------- */
+.toast-action {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.toast-action button {
+  padding: 2px 10px;
+  background: transparent;
+  border: 1px solid var(--gold);
+  color: var(--gold-soft);
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+}
+
+.toast-action button:hover {
+  background: rgba(201, 164, 92, 0.16);
+}
+
+.not-found-action {
+  margin: 24px 0 0;
+  text-align: center;
+}
+
+.error-boundary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 100vh;
+  padding: 32px 20px;
+  text-align: center;
+}
+
+.error-boundary .page-title {
+  font-size: clamp(24px, 4vw, 38px);
+}
+
+.error-boundary-actions {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+#main-content:focus {
+  outline: none;
+}
+
+.g-clue-locked {
+  border-style: dashed;
+}
+
+.g-clue-locked .g-item-title {
+  color: var(--muted);
 }
 
 .wish-empty {

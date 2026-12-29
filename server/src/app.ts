@@ -81,16 +81,16 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
   game.use(createMigrationRouter(deps))
   // 未匹配的 /api/game/* 路径统一 404（不落到玩家路由的会话校验上）
   game.use(notFoundHandler)
-  app.use('/api/game', game)
-  app.use('/api', notFoundHandler)
-
   // 开发/测试辅助：读取内存发件箱（仅非生产且 MAIL_PROVIDER=log 时启用）
+  // 必须注册在 /api/game 挂载之前：否则会被上面的 404 中间件先吃掉，永远拿不到
   const outbox = (deps.mailer as { outbox?: Mail[] }).outbox
   if (!config.isProduction && config.MAIL_PROVIDER === 'log' && outbox) {
     app.get('/api/game/dev/outbox', (_req, res) => {
       res.json({ mails: outbox.slice(-20) })
     })
   }
+  app.use('/api/game', game)
+  app.use('/api', notFoundHandler)
 
   // 前端静态资源：站点为 HashRouter，不需要 SPA 回退；未知路径保持 404
   if (options.publicDir && existsSync(options.publicDir)) {

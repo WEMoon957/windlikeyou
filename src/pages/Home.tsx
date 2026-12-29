@@ -8,8 +8,15 @@ export default function Home() {
   const navigate = useNavigate()
 
   return (
-    <div className="cover">
-      <img className="cover-bg" src={asset('images/scenes/home-maple.webp')} alt="" />
+    <main className="cover" id="main-content" tabIndex={-1}>
+      <img
+        className="cover-bg"
+        src={asset('images/scenes/home-maple.webp')}
+        alt=""
+        width={1920}
+        height={1080}
+        decoding="async"
+      />
       <div className="cover-veil" />
       <CoverLeaves />
 
@@ -34,6 +41,6 @@ export default function Home() {
       </p>
 
       <EventPromo />
-    </div>
+    </main>
   )
 }

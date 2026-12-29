@@ -31,6 +31,17 @@ const baseAsset = (overrides: Record<string, unknown> = {}): Record<string, unkn
 const register = (client: TestClient, body: Record<string, unknown>, key = idemKey('reg')) =>
   client.request('POST', '/api/game/author/assets', { key, body })
 
+describe('资产路径校验', () => {
+  it('拒绝越界路径：..、绝对路径与反斜杠都被挡下', async () => {
+    const author = await createRoleClient(ctx, 'author')
+    for (const filePath of ['../secret.svg', '/etc/passwd', 'game-assets\\..\\secret.svg', './secret.svg']) {
+      const res = await register(author, baseAsset({ assetId: 'bad-path', filePath }))
+      expect(res.status).toBe(400)
+      expect(errorCode(res)).toBe('VALIDATION_FAILED')
+    }
+  })
+})
+
 describe('资产公开清单', () => {
   it('只返回 approved / published 且未软删除的资产，关联字段用 code / slug', async () => {
     const author = await createRoleClient(ctx, 'author')
