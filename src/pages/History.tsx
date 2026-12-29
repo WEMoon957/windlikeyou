@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import {
   historyCategoryLabel,
   historyImportanceLabel,
@@ -83,6 +83,8 @@ function TodaySection({ events }: { events: HistoricalEventSummary[] }) {
         <figure className="today-figure">
           <img
             src={asset(primary.image)}
+            srcSet={assetSrcSet(primary.image)}
+            sizes="100vw"
             alt={primary.imageAlt ?? primary.title}
             width={1920}
             height={1080}
@@ -343,7 +345,16 @@ function TimelineItem({ event }: { event: HistoricalEventSummary }) {
             tabIndex={-1}
             aria-hidden="true"
           >
-            <img src={asset(event.image)} alt="" width={1920} height={1080} loading="lazy" decoding="async" />
+            <img
+              src={asset(event.image)}
+              srcSet={assetSrcSet(event.image)}
+              sizes="(max-width: 760px) 100vw, 30vw"
+              alt=""
+              width={1920}
+              height={1080}
+              loading="lazy"
+              decoding="async"
+            />
           </Link>
         )}
       </div>

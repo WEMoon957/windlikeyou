@@ -34,6 +34,7 @@ export default function GameProgress() {
   const copy = gameModeCopy(mode)
   const [saveName, setSaveName] = useState('')
   const [toast, setToast] = useState('')
+  const [formError, setFormError] = useState('')
   const [busy, setBusy] = useState(false)
 
   // 账号（仅 HTTP 模式）
@@ -123,26 +124,43 @@ export default function GameProgress() {
 
   const sendCode = (purpose: 'register' | 'bind') =>
     void run(async () => {
-      await gameApi.sendVerificationCode(email, purpose)
-      return '验证码已发送，请查收邮件（15 分钟内有效）'
+      setFormError('')
+      try {
+        await gameApi.sendVerificationCode(email, purpose)
+        return '验证码已发送，请查收邮件（15 分钟内有效）'
+      } catch (e) {
+        // 表单错误就地显示：不再只靠一闪而过的提示条
+        setFormError(e instanceof Error ? e.message : '验证码发送失败，请稍后重试')
+        return ''
+      }
     })
 
   const submitAuth = (e: FormEvent) => {
     e.preventDefault()
     void run(async () => {
-      if (authTab === 'login') {
-        await gameApi.login(email, password)
-        await Promise.all([reload(), refresh()])
-        return '已登录'
+      setFormError('')
+      if (authTab !== 'login' && !/^(?=.*[A-Za-z])(?=.*\d).{8,}$/.test(password)) {
+        setFormError('密码至少 8 位，且需同时包含字母与数字')
+        return ''
       }
-      if (authTab === 'register') {
-        await gameApi.register(email, password, code)
+      try {
+        if (authTab === 'login') {
+          await gameApi.login(email, password)
+          await Promise.all([reload(), refresh()])
+          return '已登录'
+        }
+        if (authTab === 'register') {
+          await gameApi.register(email, password, code)
+          await Promise.all([reload(), refresh()])
+          return '注册成功，已登录'
+        }
+        await gameApi.bind(email, password, code)
         await Promise.all([reload(), refresh()])
-        return '注册成功，已登录'
+        return '已绑定账号，当前游客数据保留在账号下'
+      } catch (err) {
+        setFormError(err instanceof Error ? err.message : '操作失败，请稍后重试')
+        return ''
       }
-      await gameApi.bind(email, password, code)
-      await Promise.all([reload(), refresh()])
-      return '已绑定账号，当前游客数据保留在账号下'
     })
   }
 
@@ -310,6 +328,11 @@ export default function GameProgress() {
                   {authTab === 'login' ? '登录' : authTab === 'register' ? '注册并登录' : '绑定账号'}
                 </button>
               </form>
+              {formError && (
+                <p className="g-form-error" role="alert">
+                  {formError}
+                </p>
+              )}
               <p className="g-note">
                 绑定会把当前游客数据原地升级为账号。已有账号请先登录，再用下方迁移向导把本机数据迁入账号。
               </p>

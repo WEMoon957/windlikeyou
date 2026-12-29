@@ -417,6 +417,16 @@
   outline: none;
 }
 
+/* 表单内联错误：账号登录 / 注册 / 绑定 */
+.g-form-error {
+  margin: 12px 0 0;
+  padding-left: 12px;
+  border-left: 2px solid #b93226;
+  color: #f0d9d3;
+  font-size: 13px;
+  line-height: 1.8;
+}
+
 .g-slot {
   display: flex;
   align-items: center;

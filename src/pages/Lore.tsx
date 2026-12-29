@@ -1,5 +1,5 @@
 import { loreEntries } from '../data/lore'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import { prefersReducedMotion } from '../lib/viewport'
 
 export default function Lore() {
@@ -45,7 +45,14 @@ export default function Lore() {
               </header>
               <p className="lore-sub">{e.subtitle}</p>
               <figure className="lore-figure">
-                <img src={asset(e.image)} alt={e.caption} loading="lazy" decoding="async" />
+                <img
+                  src={asset(e.image)}
+                  srcSet={assetSrcSet(e.image)}
+                  sizes="(max-width: 980px) 100vw, 30vw"
+                  alt={e.caption}
+                  loading="lazy"
+                  decoding="async"
+                />
                 <figcaption>{e.caption}</figcaption>
               </figure>
               {e.paragraphs.map((p, i) => (

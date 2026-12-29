@@ -1,37 +1,41 @@
-import { Suspense, lazy } from 'react'
+import { Suspense } from 'react'
 import { HashRouter, Route, Routes } from 'react-router-dom'
+import { lazyWithRetry } from './utils/lazyWithRetry'
 import Layout from './components/Layout'
 import RouteMeta from './components/RouteMeta'
 import ScrollToTop from './components/ScrollToTop'
 import NotFound from './pages/NotFound'
-import CharacterDetail from './pages/CharacterDetail'
-import Characters from './pages/Characters'
-import Events from './pages/Events'
-import Hall from './pages/Hall'
-import History from './pages/History'
-import HistoryDetail from './pages/HistoryDetail'
 import Home from './pages/Home'
-import Lore from './pages/Lore'
-import Ruyi from './pages/Ruyi'
-import Story from './pages/Story'
+
+// 站点页面按路由懒加载：首屏只加载封面与导航，其余分包按需拉取
+const Hall = lazyWithRetry(() => import('./pages/Hall'))
+const Story = lazyWithRetry(() => import('./pages/Story'))
+const Characters = lazyWithRetry(() => import('./pages/Characters'))
+const CharacterDetail = lazyWithRetry(() => import('./pages/CharacterDetail'))
+const Lore = lazyWithRetry(() => import('./pages/Lore'))
+const History = lazyWithRetry(() => import('./pages/History'))
+const HistoryDetail = lazyWithRetry(() => import('./pages/HistoryDetail'))
+const Events = lazyWithRetry(() => import('./pages/Events'))
+const Ruyi = lazyWithRetry(() => import('./pages/Ruyi'))
 
 // 互动游戏平台：懒加载分包，新增代码集中在 src/game/**
-const GameLayout = lazy(() => import('./game/GameLayout'))
-const GameHall = lazy(() => import('./game/pages/GameHall'))
-const GameStory = lazy(() => import('./game/pages/GameStory'))
-const GameStoryPlayer = lazy(() => import('./game/pages/GameStoryPlayer'))
-const GameWorld = lazy(() => import('./game/pages/GameWorld'))
-const GameCharacters = lazy(() => import('./game/pages/GameCharacters'))
-const GameClues = lazy(() => import('./game/pages/GameClues'))
-const GameEndings = lazy(() => import('./game/pages/GameEndings'))
-const GameProgress = lazy(() => import('./game/pages/GameProgress'))
+const GameLayout = lazyWithRetry(() => import('./game/GameLayout'))
+const GameHall = lazyWithRetry(() => import('./game/pages/GameHall'))
+const GameStory = lazyWithRetry(() => import('./game/pages/GameStory'))
+const GameStoryPlayer = lazyWithRetry(() => import('./game/pages/GameStoryPlayer'))
+const GameWorld = lazyWithRetry(() => import('./game/pages/GameWorld'))
+const GameCharacters = lazyWithRetry(() => import('./game/pages/GameCharacters'))
+const GameClues = lazyWithRetry(() => import('./game/pages/GameClues'))
+const GameEndings = lazyWithRetry(() => import('./game/pages/GameEndings'))
+const GameProgress = lazyWithRetry(() => import('./game/pages/GameProgress'))
 
 export default function App() {
   return (
     <HashRouter>
       <ScrollToTop />
       <RouteMeta />
-      <Routes>
+      <Suspense fallback={<p className="page-loading">载入中…</p>}>
+        <Routes>
         <Route path="/" element={<Home />} />
         <Route element={<Layout />}>
           <Route path="/hall" element={<Hall />} />
@@ -63,7 +67,8 @@ export default function App() {
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>
-      </Routes>
+        </Routes>
+      </Suspense>
     </HashRouter>
   )
 }

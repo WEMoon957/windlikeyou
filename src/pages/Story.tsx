@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { chapters, findChapter, parseBlocks } from '../data/chapters'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import { safeGetItem, safeSetItem } from '../lib/storage'
 import NotFound from './NotFound'
 
@@ -137,7 +137,15 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
     <div className={`reader ${pref.night ? 'night' : 'paper'}`} style={{ '--reader-size': `${fontSize}px` } as CSSProperties}>
       <section className="reader-hero">
         <div className="reader-cover">
-          <img src={asset(chapter.cover)} alt={chapter.coverAlt} width={1920} height={1080} decoding="async" />
+          <img
+            src={asset(chapter.cover)}
+            srcSet={assetSrcSet(chapter.cover)}
+            sizes="(max-width: 760px) 100vw, 46vw"
+            alt={chapter.coverAlt}
+            width={1920}
+            height={1080}
+            decoding="async"
+          />
           <div className="reader-cover-overlay">
             <p className="reader-vol">枫国纪事 · {chapter.number}</p>
             <h1 className="reader-title">{chapter.title}</h1>

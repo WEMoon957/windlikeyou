@@ -223,6 +223,10 @@ docs/               API 契约、美术规范、数据库选型
 关键插画 11 张、道具 4 件、线索 3 张、章节封面 3 张、结局插画 6 张、UI 素材 2 张。
 其中 42 个为 AI 位图 webp（第二章 28 个 + 第三章新增 14 个），清单见 `scripts/art/raster-assets.json`。
 
+站点配图另有一份响应式变体：`python3 scripts/art/responsive-variants.py` 会为 `public/images/{characters,scenes,events,history}`
+下的 webp 生成 `-640` / `-960` 变体，页面通过 `src/lib/asset.ts` 的 `assetSrcSet()` 自动引用（缺失变体会回退原图）。
+站点页面除封面外均按路由懒加载（`src/App.tsx`），首屏只下载封面与导航所需的代码。
+
 ## 节日活动（由开发者维护）
 
 活动内容全部写在 `src/data/events.ts`，**没有后台**——加一个节日就是往数组里加一项。

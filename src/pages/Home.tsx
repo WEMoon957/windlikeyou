@@ -2,7 +2,7 @@ import { useNavigate } from 'react-router-dom'
 import CoverLeaves from '../components/CoverLeaves'
 import EventEntries from '../components/EventEntries'
 import EventPromo from '../components/EventPromo'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 
 export default function Home() {
   const navigate = useNavigate()
@@ -12,10 +12,13 @@ export default function Home() {
       <img
         className="cover-bg"
         src={asset('images/scenes/home-maple.webp')}
+        srcSet={assetSrcSet('images/scenes/home-maple.webp')}
+        sizes="100vw"
         alt=""
         width={1920}
         height={1080}
         decoding="async"
+        fetchPriority="high"
       />
       <div className="cover-veil" />
       <CoverLeaves />

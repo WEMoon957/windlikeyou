@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import { hasLetterPrefill, resolveLetterPrefill } from '../lib/letterPrefill'
+import { letterText } from '../lib/letterText'
 import type { LetterDraft } from '../lib/letterPrefill'
 import { safeGetItem, safeSetItem } from '../lib/storage'
 import { prefersReducedMotion } from '../lib/viewport'
@@ -52,19 +53,6 @@ const newLetterId = (): string => {
   const c = globalThis.crypto
   if (c && typeof c.randomUUID === 'function') return c.randomUUID()
   return `l-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-}
-
-function letterText(l: Letter) {
-  return [
-    '【如意坊 · 传信】',
-    `致：${l.to}`,
-    `标题：${l.title}`,
-    '',
-    l.body,
-    '',
-    `—— ${l.from || '无名氏'}　顿首`,
-    `枫国 · ${l.date}`,
-  ].join('\n')
 }
 
 /** 返回是否真正复制成功：Clipboard API 不可用或被拒绝时回落到 execCommand，并以其返回值为准 */
@@ -248,7 +236,15 @@ export default function Ruyi() {
       </header>
 
       <figure className="banner">
-        <img src={asset('images/scenes/ruyi-workshop.webp')} alt="如意坊书房：青灯、信笺与窗外的红枫" width={1920} height={1080} />
+        <img
+          src={asset('images/scenes/ruyi-workshop.webp')}
+          srcSet={assetSrcSet('images/scenes/ruyi-workshop.webp')}
+          sizes="100vw"
+          alt="如意坊书房：青灯、信笺与窗外的红枫"
+          width={1920}
+          height={1080}
+          decoding="async"
+        />
       </figure>
 
       <div className="ruyi-grid">

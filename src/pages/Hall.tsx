@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { chapters } from '../data/chapters'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 
 const ENTRIES = [
   {
@@ -54,7 +54,14 @@ export default function Hall() {
       <section className="hub-grid">
         {ENTRIES.map((e) => (
           <Link key={e.to} to={e.to} className="hub-card">
-            <img src={asset(e.img)} alt={e.alt} loading="lazy" decoding="async" />
+            <img
+              src={asset(e.img)}
+              srcSet={assetSrcSet(e.img)}
+              sizes="(max-width: 760px) 100vw, 33vw"
+              alt={e.alt}
+              loading="lazy"
+              decoding="async"
+            />
             <div className="hub-body">
               <p className="hub-sub">{e.sub}</p>
               <h2 className="hub-title">{e.title}</h2>

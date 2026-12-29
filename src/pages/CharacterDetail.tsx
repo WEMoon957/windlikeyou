@@ -1,6 +1,6 @@
 import { Link, useParams } from 'react-router-dom'
 import { characters, findCharacter } from '../data/characters'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import NotFound from './NotFound'
 
 export default function CharacterDetail() {
@@ -30,7 +30,15 @@ export default function CharacterDetail() {
 
       <div className="detail">
         <figure className="detail-figure">
-          <img src={asset(character.image)} alt={`${character.name}立绘`} width={1350} height={1800} decoding="async" />
+          <img
+            src={asset(character.image)}
+            srcSet={assetSrcSet(character.image)}
+            sizes="(max-width: 980px) 460px, 38vw"
+            alt={`${character.name}立绘`}
+            width={1350}
+            height={1800}
+            decoding="async"
+          />
           <figcaption>
             {character.name} · {character.faction}
           </figcaption>

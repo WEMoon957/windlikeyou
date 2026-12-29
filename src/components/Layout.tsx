@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 
 const LINKS = [
@@ -15,8 +15,47 @@ const LINKS = [
 export default function Layout() {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const navRef = useRef<HTMLElement>(null)
 
   useEffect(() => setOpen(false), [pathname])
+
+  /** 关闭菜单并把焦点还给汉堡按钮（键盘用户不会“丢失焦点”） */
+  const close = useCallback((returnFocus = true) => {
+    setOpen(false)
+    if (returnFocus) toggleRef.current?.focus()
+  }, [])
+
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        close()
+      }
+    }
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node
+      if (!navRef.current?.contains(target) && !toggleRef.current?.contains(target)) close(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onPointer)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onPointer)
+    }
+  }, [close, open])
+
+  const toggle = () => {
+    setOpen((v) => {
+      const next = !v
+      if (next) {
+        // 打开后把焦点移到第一个导航项，键盘用户可直接继续操作
+        window.setTimeout(() => navRef.current?.querySelector('a')?.focus(), 0)
+      }
+      return next
+    })
+  }
 
   return (
     <div className="site">
@@ -30,15 +69,22 @@ export default function Layout() {
           </Link>
           <button
             className="nav-toggle"
+            ref={toggleRef}
             aria-expanded={open}
-            aria-label="展开导航"
-            onClick={() => setOpen((v) => !v)}
+            aria-controls="site-nav"
+            aria-label={open ? '收起导航' : '展开导航'}
+            onClick={toggle}
           >
             <i />
             <i />
             <i />
           </button>
-          <nav className={`nav-links${open ? ' open' : ''}`} aria-label="主导航">
+          <nav
+            id="site-nav"
+            ref={navRef}
+            className={`nav-links${open ? ' open' : ''}`}
+            aria-label="主导航"
+          >
             {LINKS.map((l) => (
               <NavLink key={l.to} to={l.to} className={({ isActive }) => (isActive ? 'active' : undefined)}>
                 {l.label}

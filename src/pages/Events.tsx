@@ -7,7 +7,7 @@ import EventGift from '../components/EventGift'
 import EventLantern from '../components/EventLantern'
 import EventSlip from '../components/EventSlip'
 import EventWish from '../components/EventWish'
-import { asset } from '../lib/asset'
+import { asset, assetSrcSet } from '../lib/asset'
 import { sortByPromoPriority } from '../lib/eventPromo'
 import {
   browserStore,
@@ -209,6 +209,8 @@ export function EventPanel({
         <img
           className="event-poster-img"
           src={asset(event.image)}
+          srcSet={assetSrcSet(event.image)}
+          sizes="100vw"
           alt={event.imageAlt}
           width={1920}
           height={1080}
