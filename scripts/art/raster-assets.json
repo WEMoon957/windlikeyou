@@ -208,5 +208,15 @@
     "assetId": "cover-zhaixing",
     "file": "chapters/cover-zhaixing.webp",
     "version": 1
+  },
+  {
+    "assetId": "char-shadow-assassin",
+    "file": "characters/shadow/char-shadow-assassin.webp",
+    "version": 1
+  },
+  {
+    "assetId": "char-yaoguai-beast",
+    "file": "characters/yaoguai/char-yaoguai-beast.webp",
+    "version": 1
   }
 ]

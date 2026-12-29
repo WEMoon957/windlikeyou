@@ -2,6 +2,8 @@
  * 剧情内容数据结构（数据驱动）：Story → Chapter → Scene → Node → Choice → Condition → Effect。
  * 前端本地引擎与后端种子共用同一份数据模块，剧情内容与游戏程序分离。
  */
+import type { BattleConfig } from '../../battle/types'
+
 export type StoryOrigin = 'canon' | 'original'
 
 export type NodeType = 'narration' | 'dialogue' | 'scene' | 'choice' | 'clue' | 'chapter_end' | 'ending'
@@ -72,6 +74,11 @@ export interface StoryNode {
   conditions?: StoryCondition[]
   effects?: StoryEffect[]
   choices: StoryChoice[]
+  /**
+   * 回合指令对决：节点带 battle 时，播放器渲染对决而不是普通选项。
+   * 胜负对应 outcomes 指向的本节点两个普通选项（服务端照常校验并写状态）。
+   */
+  battle?: BattleConfig
 }
 
 export interface StoryEndingData {

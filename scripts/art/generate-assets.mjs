@@ -2678,6 +2678,33 @@ reg(
   '',
 )
 
+/* ================================================================ 对决野怪（AI 位图，登记在 raster-assets.json，不产出 SVG）
+   与人物立绘同为 900×1400 透明底，但取景是全身像（底部贴齐画布下沿），供对决舞台使用。 */
+reg(
+  {
+    assetId: 'char-shadow-assassin',
+    assetType: 'character',
+    name: '黑影刺客',
+    description: '落枫山伏击的黑影：深色长袍、发髻、蒙面，手持短刀，袍角带黑气。（对决对手，全身，面朝左）',
+    file: 'characters/shadow/char-shadow-assassin.svg',
+    width: 900,
+    height: 1400,
+  },
+  '',
+)
+reg(
+  {
+    assetId: 'char-yaoguai-beast',
+    assetType: 'character',
+    name: '落枫山妖兽',
+    description: '落枫山的妖兽：炭黑皮毛、赤红眼睛、长尾，肩头缠绕黑气，毛间夹着红枫。（对决对手，全身，面朝左）',
+    file: 'characters/yaoguai/char-yaoguai-beast.svg',
+    width: 900,
+    height: 1400,
+  },
+  '',
+)
+
 // @@ASSETS-END@@
 
 /* ------------------------------------------------------------------ 清单与输出 */

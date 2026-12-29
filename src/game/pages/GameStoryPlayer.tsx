@@ -5,6 +5,8 @@ import { bgm } from '../audio'
 import type { BgmMood } from '../audio'
 import { setRemoteAssets } from '../assets/registry'
 import type { AdvanceResult, ChapterNodes, ClueSummary, EndingSummary, NodeChoice, NodeView } from '../api/contract'
+import BattleView from '../battle/BattleView'
+import { resolveBattleConfig } from '../battle/resolve'
 import { VnStage } from '../components/vn/VnStage'
 import { useGame } from '../GameContext'
 import '../styles/vn.css'
@@ -142,6 +144,15 @@ export default function GameStoryPlayer() {
     [currentId, data],
   )
 
+  /** 当前节点是否带对决：版本、结果选项都核对过才成立，否则按普通剧情节点渲染 */
+  const battle = useMemo(
+    () =>
+      data && current
+        ? resolveBattleConfig({ chapterId: data.chapterId, chapterVersion: data.version, node: current })
+        : null,
+    [current, data],
+  )
+
   const adjacentAssetIds = useMemo(() => {
     if (!data || !current) return []
     const ids = new Set<string>()
@@ -152,18 +163,18 @@ export default function GameStoryPlayer() {
     return [...ids]
   }, [current, data])
 
-  // 节点切换时只调整音乐情绪（淡出 / 淡入由音频管理器负责）
+  // 节点切换时只调整音乐情绪（淡出 / 淡入由音频管理器负责）；对决用最紧张的一档
   useEffect(() => {
     if (!current) return
-    bgm.setMood(moodOf(current))
-  }, [current])
+    bgm.setMood(battle ? 'climax' : moodOf(current))
+  }, [battle, current])
 
   // 离开播放器后回到平静档，避免把上一场的情绪带进大厅与其他页面
   useEffect(() => () => bgm.setMood('calm'), [])
 
   const onAction = useCallback(
-    async (choice: NodeChoice) => {
-      if (!data || !currentId || busy) return
+    async (choice: NodeChoice): Promise<boolean> => {
+      if (!data || !currentId || busy) return false
       setBusy(true)
       setError(null)
       try {
@@ -193,13 +204,25 @@ export default function GameStoryPlayer() {
           toastTimers.current.push(timer)
         }
         void refresh()
+        return true
       } catch (e) {
         setError(e instanceof Error ? e.message : '推进失败')
+        return false
       } finally {
         setBusy(false)
       }
     },
     [busy, currentId, data, refresh],
+  )
+
+  /** 对决结束：提交胜负对应的选项；失败时返回 false，结算页只重试提交 */
+  const onBattleFinish = useCallback(
+    async (outcome: 'win' | 'lose'): Promise<boolean> => {
+      const choice = current?.choices.find((c) => c.id === battle?.outcomes[outcome])
+      if (!choice) return false
+      return onAction(choice)
+    },
+    [battle, current, onAction],
   )
 
   if (error && !data) {
@@ -221,6 +244,27 @@ export default function GameStoryPlayer() {
       <div className="vn-root vn-message">
         <p>载入剧情中…</p>
       </div>
+    )
+  }
+
+  if (battle) {
+    return (
+      <>
+        <BattleView
+          key={`${data.chapterId}:${current.id}`}
+          config={battle}
+          intro={current.text}
+          chapterTitle={chapterTitle}
+          busy={busy}
+          onFinish={onBattleFinish}
+          onExit={() => navigate('/game/story')}
+        />
+        {error ? (
+          <div className="vn-toast is-error" role="alert">
+            {error}
+          </div>
+        ) : null}
+      </>
     )
   }
 

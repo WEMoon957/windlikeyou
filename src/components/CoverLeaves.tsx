@@ -11,6 +11,7 @@ import type { ComponentType } from 'react'
 import MapleLeaves from './MapleLeaves'
 import { canUseLeaves3D } from '../lib/leaves3d'
 import { useIsCompactViewport } from '../lib/viewport'
+import { hasWebGL, prefersReducedMotion } from '../lib/webgl'
 
 interface Leaves3DProps {
   compact: boolean
@@ -19,21 +20,6 @@ interface Leaves3DProps {
 }
 
 type Phase = '2d' | 'swap' | '3d'
-
-const hasWebGL = (): boolean => {
-  try {
-    const probe = document.createElement('canvas')
-    const gl = probe.getContext('webgl2') ?? probe.getContext('webgl')
-    if (!gl) return false
-    gl.getExtension('WEBGL_lose_context')?.loseContext()
-    return true
-  } catch {
-    return false
-  }
-}
-
-const prefersReducedMotion = (): boolean =>
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 export default function CoverLeaves() {
   const compact = useIsCompactViewport()

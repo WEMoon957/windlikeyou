@@ -1,6 +1,6 @@
 {
   "manifestVersion": 1,
-  "generatedAt": "2026-12-24T05:12:31.012Z",
+  "generatedAt": "2026-12-29T09:02:42.154Z",
   "assets": [
     {
       "assetId": "bg-fengguo-capital",
@@ -1028,6 +1028,30 @@
       "status": "approved",
       "storyId": "fengguo-jishi",
       "chapterId": "game-3"
+    },
+    {
+      "assetId": "char-shadow-assassin",
+      "assetType": "character",
+      "name": "黑影刺客",
+      "description": "落枫山伏击的黑影：深色长袍、发髻、蒙面，手持短刀，袍角带黑气。（对决对手，全身，面朝左）",
+      "filePath": "game-assets/characters/shadow/char-shadow-assassin.webp",
+      "width": 900,
+      "height": 1400,
+      "version": 1,
+      "status": "approved",
+      "storyId": "fengguo-jishi"
+    },
+    {
+      "assetId": "char-yaoguai-beast",
+      "assetType": "character",
+      "name": "落枫山妖兽",
+      "description": "落枫山的妖兽：炭黑皮毛、赤红眼睛、长尾，肩头缠绕黑气，毛间夹着红枫。（对决对手，全身，面朝左）",
+      "filePath": "game-assets/characters/yaoguai/char-yaoguai-beast.webp",
+      "width": 900,
+      "height": 1400,
+      "version": 1,
+      "status": "approved",
+      "storyId": "fengguo-jishi"
     },
     {
       "assetId": "photo-char-li-junying",
