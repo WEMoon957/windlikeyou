@@ -1,0 +1,32 @@
+{
+  "requests": [
+    {
+      "prompt": "Full-body character illustration for a game battle sprite: one of the dark-robed shadow attackers from 图1, standing in a ready stance and facing left in three-quarter view. He wears layered dark navy-black robes with a high collar and wide sleeves, hair tied in a topknot, face fully covered by a dark cloth mask so no facial features are visible, one hand holding a short curved blade low at his side, thin wisps of black mist around the robe hem. Flat Chinese-fantasy cel illustration with clean shapes, thin dark outlines and restrained gradients, in the same rendering style as 图2, night-blue and black palette with small maple-red and antique-gold accents. The entire figure is visible from head to feet and centered. Plain flat light-gray background, no text, no border.",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp/2026-12-29/59473ac4-7c31-463d-8b86-0767819174d1.webp",
+          "mime_type": "image/webp"
+        },
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp/2026-12-29/afc92b15-15d1-45bc-a161-3c62dae3f42c.webp",
+          "mime_type": "image/webp"
+        }
+      ],
+      "aspect_ratio": "9:14",
+      "area": "2K",
+      "output_file": "monster-shadow"
+    },
+    {
+      "prompt": "Full-body creature illustration for a game battle sprite: a demon beast of the maple mountains, a lean wolf-like creature with charcoal-black fur, ember-red glowing eyes, a long bushy tail and black mist curling from its shoulders, a few red maple leaves caught in its fur. It stands on all fours in a threatening stance, body facing left in three-quarter view. Flat Chinese-fantasy cel illustration with clean shapes, thin dark outlines and restrained gradients, in the same rendering style as 图1, night-blue and black palette with small maple-red and antique-gold accents. The entire creature is visible from head to paws and tail and centered. Plain flat light-gray background, no text, no border.",
+      "reference_images": [
+        {
+          "url": "https://matrix-internal-cn.oss-cn-shanghai.aliyuncs.com/user_file_upload_tmp/2026-12-29/afc92b15-15d1-45bc-a161-3c62dae3f42c.webp",
+          "mime_type": "image/webp"
+        }
+      ],
+      "aspect_ratio": "9:14",
+      "area": "2K",
+      "output_file": "monster-beast"
+    }
+  ]
+}
