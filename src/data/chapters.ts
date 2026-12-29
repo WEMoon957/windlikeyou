@@ -1,6 +1,9 @@
 import chapter01 from '../content/chapter01.txt?raw'
 import chapter02 from '../content/chapter02.txt?raw'
 import chapter03 from '../content/chapter03.txt?raw'
+import chapter04 from '../content/chapter04.txt?raw'
+import chapter05 from '../content/chapter05.txt?raw'
+import chapter06 from '../content/chapter06.txt?raw'
 
 export interface Chapter {
   id: string
@@ -21,6 +24,14 @@ export function parseBlocks(source: string): Block[] {
     .map((s) => s.trim())
     .filter(Boolean)
     .map((s) => (DIVIDERS.has(s) ? { type: 'hr' as const } : { type: 'p' as const, text: s }))
+}
+
+// 新增原稿保留章名与完结标记，阅读器已有独立标题和章末导航，避免重复显示。
+function readableSource(source: string, number: string, title: string): string {
+  const lines = source.trim().split(/\r?\n/)
+  if (lines[0] === `${number}：${title}`) lines.shift()
+  if (lines[lines.length - 1] === `${number}·完`) lines.pop()
+  return lines.join('\n').trim()
 }
 
 export const chapters: Chapter[] = [
@@ -47,6 +58,30 @@ export const chapters: Chapter[] = [
     cover: 'images/scenes/tingyu-palace.webp',
     coverAlt: '第三章封面：窗前的琴与落枫',
     source: chapter03,
+  },
+  {
+    id: '4',
+    number: '第四章',
+    title: '琴声之后',
+    cover: 'game-assets/illustrations/ill-stone-gate-open.webp',
+    coverAlt: '第四章封面：禁地中的石门',
+    source: readableSource(chapter04, '第四章', '琴声之后'),
+  },
+  {
+    id: '5',
+    number: '第五章',
+    title: '枫影归途',
+    cover: 'images/scenes/ruyi-workshop.webp',
+    coverAlt: '第五章封面：如意坊的灯火与信笺',
+    source: readableSource(chapter05, '第五章', '枫影归途'),
+  },
+  {
+    id: '6',
+    number: '第六章',
+    title: '金笼里的密信',
+    cover: 'images/characters/mi-linna.webp',
+    coverAlt: '第六章封面：王后芈琳娜',
+    source: readableSource(chapter06, '第六章', '金笼里的密信'),
   },
 ]
 

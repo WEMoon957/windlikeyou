@@ -1210,7 +1210,7 @@ export const zhaixingChapter: StoryChapterData = {
   coverAssetId: 'cover-zhaixing',
   summary:
     '一封没有署名的信，把萧如玉引回十二年未曾踏足的摘星台；李俊颖带着清灵丹走进落枫山深处，在无字石碑前见到玄霄。琴还在，封印已动，石门将启。',
-  note: '改编自小说第三章；原创分支仅在已公开设定范围内展开。第四章尚未发布，本章以石门开启收束。',
+  note: '改编自小说第三章；原创分支仅在已公开设定范围内展开。本章以石门开启收束，后续故事见小说阅读区。',
   version: 1,
   entry: 'c3-open',
   nodes,
