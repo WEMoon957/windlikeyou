@@ -206,13 +206,18 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
   )
 
   // 永远不会被解锁的技能：验证「未获得的技能不能升级」
-  await one(
+  const skillLocked = await one(
     `INSERT INTO story_skills
        (story_id, code, title, description, kind, resource_code, unlock_hint,
         power_variable, damage_power_weight, heal_power_weight, status, sort_order)
      VALUES ($1, 'test_locked', '未解锁技能', '没有解锁条件的技能', 'heal', 'insight', '尚未解锁',
              'trust', 0, 1, 'published', 2) RETURNING id`,
     [story.id],
+  )
+  await tx.query(
+    `INSERT INTO story_skill_levels (skill_id, level, damage, heal, cooldown, cost)
+     VALUES ($1, 1, 0, 6, 3, 0)`,
+    [skillLocked.id],
   )
 
   // 以「已获得技能」为条件的技能：验证 has_skill 条件可以落库并参与求值

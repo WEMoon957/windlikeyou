@@ -3,12 +3,12 @@ import type { ComponentType } from 'react'
 import { BgmToggleButton } from '../audio/BgmControls'
 import BattleStage2D from './BattleStage2D'
 import { describeClash, MOVE_COPY, PREVIEW_COPY, RULES_COPY } from './copy'
-import { battleReducer, createBattleState } from './machine'
+import { battleReducer, canUseSkill, createBattleState } from './machine'
 import type { BattleAction, BattleEnding, BattleState } from './machine'
 import { canUseMove, DEFAULT_RULES } from './rules'
 import { canUseBattle3D, PACE, prefersReducedMotion } from './stage'
 import type { BattleBeat, BattleStageProps } from './stage'
-import type { BattleConfig, FighterState, MoveId } from './types'
+import type { BattleConfig, BattleSkill, FighterState, MoveId } from './types'
 import './battle.css'
 
 export interface BattleViewProps {
@@ -20,6 +20,8 @@ export interface BattleViewProps {
   busy: boolean
   /** 舞台：auto 先试 3D、不可用退 2D；2d 强制用 2D 舞台（低配设备或调试） */
   stage?: 'auto' | '2d'
+  /** 玩家已获得的技能：数值已与角色数值联动；缺省表示没有技能 */
+  skills?: BattleSkill[]
   /** 提交胜负；返回 false 或抛错表示没有成功：界面停在结算页，只重试提交，不重打 */
   onFinish: (outcome: 'win' | 'lose') => Promise<boolean>
   onExit: () => void
@@ -93,12 +95,22 @@ function FighterHud({
  * 回合指令对决：竖屏单手操作。
  * 规则与胜负都在 machine / rules 里，这里只负责界面、演出节奏与结果提交。
  */
-export default function BattleView({ config, intro, chapterTitle, busy, onFinish, onExit, stage = 'auto' }: BattleViewProps) {
+export default function BattleView({
+  config,
+  intro,
+  chapterTitle,
+  busy,
+  onFinish,
+  onExit,
+  stage = 'auto',
+  skills = [],
+}: BattleViewProps) {
   const reduced = useMemo(prefersReducedMotion, [])
+  // 技能在挂载时固定：中途变化的技能列表不会重置已经开打的对决
   const [state, dispatch] = useReducer(
     (s: BattleState, a: BattleAction) => battleReducer(s, a, config),
     undefined,
-    () => createBattleState(config, randomSeed()),
+    () => createBattleState(config, randomSeed(), 1, DEFAULT_RULES, skills),
   )
   const [Stage, setStage] = useState<ComponentType<BattleStageProps>>(() => BattleStage2D)
   const [submitError, setSubmitError] = useState<string | null>(null)
@@ -237,6 +249,34 @@ export default function BattleView({ config, intro, chapterTitle, busy, onFinish
             </span>
           </span>
         </button>
+
+        {state.skills.length > 0 ? (
+          <div className="bt-skills" role="group" aria-label="技能">
+            {state.skills.map((skill) => {
+              const left = state.cooldowns[skill.id] ?? 0
+              const usable = canChoose && canUseSkill(state, skill.id)
+              return (
+                <button
+                  key={skill.id}
+                  type="button"
+                  className={`bt-move bt-skill ${left > 0 ? 'is-cooling' : ''}`}
+                  disabled={!usable}
+                  onClick={() => dispatch({ type: 'choose', move: skill.base, skillId: skill.id })}
+                >
+                  <span className="bt-move-label">技</span>
+                  <span className="bt-move-text">
+                    <span className="bt-move-name">{skill.name}</span>
+                    <span className="bt-move-hint">
+                      {left > 0
+                        ? `冷却 ${left} 回合`
+                        : `${MOVE_COPY[skill.base].name} · 伤害 +${skill.damage}${skill.heal > 0 ? ` · 治疗 +${skill.heal}` : ''}`}
+                    </span>
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
 
         <div className="bt-moves">
           {BASIC_MOVES.map((move) => (

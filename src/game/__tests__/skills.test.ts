@@ -189,6 +189,24 @@ describe('本地 Mock 的技能流程', () => {
     expect(profile.variables.skill_ruokui_silver_needle_damage).toBe(result.skill.damage)
   })
 
+  it('读档后派生数值按当前技能等级重算', async () => {
+    const { api, store, guestId } = setup()
+    await api.getSession()
+    store.setItem(
+      `${GAME_ROOT_KEY}:${guestId}:skills`,
+      JSON.stringify({ ruokui_silver_needle: { level: 1, unlockedAt: '2026-01-01T00:00:00.000Z' } }),
+    )
+    store.setItem(`${GAME_ROOT_KEY}:${guestId}:resources`, JSON.stringify({ insight: 10 }))
+
+    await api.createSave(1, '技能存档')
+    await api.upgradeSkill('ruokui_silver_needle')
+    await api.loadSave(1)
+
+    const profile = await api.getProfile()
+    expect(profile.variables.skill_ruokui_silver_needle_level).toBe(2)
+    expect(profile.variables.skill_ruokui_silver_needle_damage).toBe(18)
+  })
+
   it('未获得、资源不足与满级都会被拒绝', async () => {
     const { api, store, guestId } = setup()
     await api.getSession()

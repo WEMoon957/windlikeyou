@@ -29,6 +29,9 @@ interface Payload {
     variables: Record<string, string | number | boolean>
     collectedClueIds: string[]
   }>
+  /** 技能与资源：迁移体的可选字段 */
+  skills?: Array<{ skillId: string; level: number }>
+  resources?: Array<{ code: string; amount: number }>
 }
 
 const basePayload = (sourceGuestId: string): Payload => ({
@@ -124,6 +127,8 @@ describe('迁移提交', () => {
       clues: ['clue-a'],
       saves: [1],
       variables: ['trust'],
+      skills: [],
+      resources: [],
       position: { chapterId: 'ch1', nodeId: 'mid' },
     })
     expect(p.body.rejected).toEqual([])
@@ -154,6 +159,52 @@ describe('迁移提交', () => {
     expect(status.status).toBe(200)
     expect(status.body.status).toBe('committed')
     expect(status.body.result.cluesGranted).toBe(1)
+  })
+
+  it('技能与资源随迁移迁入：未知技能被拒、等级封顶、云端只升不降', async () => {
+    const c = await guest()
+    const payload = {
+      ...basePayload('g-777777-888888'),
+      skills: [
+        { skillId: 'test_offense', level: 2 },
+        { skillId: 'test_locked', level: 9 },
+        { skillId: 'not_exist', level: 1 },
+      ],
+      resources: [{ code: 'insight', amount: 12 }],
+    }
+
+    const p = await preview(c, payload)
+    expect(p.status).toBe(200)
+    expect(p.body.accepted.skills).toEqual(['test_offense', 'test_locked'])
+    expect(p.body.accepted.resources).toEqual(['insight'])
+    expect(p.body.rejected).toContainEqual({ path: 'skills[2].skillId', reason: 'UNKNOWN_SKILL' })
+
+    const res = await commit(c, payload)
+    expect(res.status).toBe(200)
+    expect(res.body.result).toMatchObject({ skillsGranted: 2, resourcesWritten: 1 })
+
+    const levels = new Map(
+      (await c.request('GET', '/api/game/me/skills')).body.map((s: any) => [s.skillId, s.level]),
+    )
+    expect(levels.get('test_offense')).toBe(2)
+    // 该技能只有 1 级：本地传入的 9 级被封顶
+    expect(levels.get('test_locked')).toBe(1)
+    expect((await c.request('GET', '/api/game/me/resources')).body).toEqual([{ code: 'insight', amount: 12 }])
+
+    // 云端等级更高时不被本地覆盖；资源取较大值而不是累加
+    const lower = await commit(c, {
+      ...payload,
+      sourceGuestId: 'g-999999-000000',
+      skills: [{ skillId: 'test_offense', level: 1 }],
+      resources: [{ code: 'insight', amount: 3 }],
+    })
+    expect(lower.status).toBe(200)
+    expect(lower.body.result.skillsGranted).toBe(0)
+    const after = new Map(
+      (await c.request('GET', '/api/game/me/skills')).body.map((s: any) => [s.skillId, s.level]),
+    )
+    expect(after.get('test_offense')).toBe(2)
+    expect((await c.request('GET', '/api/game/me/resources')).body).toEqual([{ code: 'insight', amount: 12 }])
   })
 
   it('同一份数据重复提交返回首次结果，不重复写入（M-02、M-09）', async () => {

@@ -1,6 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { gameApi } from '../api'
 import BattleView from '../battle/BattleView'
-import type { BattleConfig } from '../battle/types'
+import { toBattleSkill } from '../battle/skills'
+import type { BattleConfig, BattleSkill } from '../battle/types'
 import '../styles/vn.css'
 
 // 临时预览入口：剧情接入点确定前的查看方式，确定后删除或改成正式入口。
@@ -29,6 +31,23 @@ const FRAME_CSS = `
 
 export default function GameBattlePreview() {
   const [result, setResult] = useState<string | null>(null)
+  const [skills, setSkills] = useState<BattleSkill[] | null>(null)
+
+  // 玩家技能：预览页也用真实数据，方便在剧情接入前验证技能在对决里的效果
+  useEffect(() => {
+    let cancelled = false
+    void gameApi
+      .listMySkills()
+      .then((list) => {
+        if (!cancelled) setSkills(list.map(toBattleSkill))
+      })
+      .catch(() => {
+        if (!cancelled) setSkills([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const query = window.location.hash.split('?')[1] ?? ''
   const params = new URLSearchParams(query)
   const frameWidth = Number(params.get('w')) || 0
@@ -46,6 +65,14 @@ export default function GameBattlePreview() {
     )
   }
 
+  if (skills === null) {
+    return (
+      <div className="g-loading">
+        <p>载入对决中…</p>
+      </div>
+    )
+  }
+
   const battle = (
     <BattleView
       config={makeConfig(foe)}
@@ -53,6 +80,7 @@ export default function GameBattlePreview() {
       chapterTitle="预览"
       busy={false}
       stage={stage}
+      skills={skills}
       onFinish={async (outcome) => {
         setResult(outcome)
         return true

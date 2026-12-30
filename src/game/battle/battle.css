@@ -645,6 +645,23 @@
   color: #b08d57;
 }
 
+/* 技能：与招式同一套按钮外观，按类型着色，冷却中压暗 */
+.bt-skills {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.55rem;
+  margin-bottom: 0.55rem;
+}
+
+.bt-skill .bt-move-label {
+  color: #f3ead8;
+  background: linear-gradient(#7d8f6a, #4c5b3e);
+}
+
+.bt-skill.is-cooling {
+  opacity: 0.55;
+}
+
 .bt-ultimate {
   width: 100%;
   margin-bottom: 0.55rem;

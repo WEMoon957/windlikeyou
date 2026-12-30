@@ -24,6 +24,34 @@ const ProfileSchema = z
   .strict()
   .refine((v) => withinSize(v, 64 * 1024), 'profile 超过 64 KB')
 
+const CODE_RE = /^[a-z][a-z0-9_]{0,63}$/
+
+/** 技能：编码与 story_skills.code 同格式；等级上限由服务端按技能最高等级封顶 */
+const SkillListSchema = z
+  .array(
+    z
+      .object({
+        skillId: z.string().max(64).regex(CODE_RE, '技能 ID 不合法'),
+        level: z.number().int().min(1).max(20),
+      })
+      .strict(),
+  )
+  .max(50)
+  .default([])
+
+/** 资源：编码与 player_resources.code 同格式；余额上限防止离谱数值 */
+const ResourceListSchema = z
+  .array(
+    z
+      .object({
+        code: z.string().max(64).regex(CODE_RE, '资源编码不合法'),
+        amount: z.number().int().min(0).max(100000),
+      })
+      .strict(),
+  )
+  .max(20)
+  .default([])
+
 const SaveSchema = z
   .object({
     slot: z.number().int().min(1).max(3),
@@ -47,6 +75,8 @@ export const MigrationPayloadSchema = z
       .array(SaveSchema)
       .max(3)
       .refine((v) => withinSize(v, 256 * 1024), 'saves 超过 256 KB'),
+    skills: SkillListSchema,
+    resources: ResourceListSchema,
   })
   .strict()
 

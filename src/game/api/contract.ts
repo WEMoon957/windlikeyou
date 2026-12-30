@@ -211,11 +211,25 @@ export interface LocalMigrationSave {
   collectedClueIds: string[]
 }
 
+export interface LocalMigrationSkill {
+  skillId: string
+  level: number
+}
+
+export interface LocalMigrationResource {
+  code: string
+  amount: number
+}
+
 /** 只包含 qf-game: 的白名单字段，不含任何 qf-rk:* 数据 */
 export interface LocalMigrationPayload {
   sourceGuestId: string
   profile: LocalMigrationProfile
   saves: LocalMigrationSave[]
+  /** 本地已获得的技能与等级（云端只升不降） */
+  skills: LocalMigrationSkill[]
+  /** 本地升级资源余额（云端取较大值） */
+  resources: LocalMigrationResource[]
 }
 
 export interface MigrationRejectedItem {
@@ -234,6 +248,8 @@ export interface MigrationPreview {
     clues: string[]
     saves: number[]
     variables: string[]
+    skills: string[]
+    resources: string[]
     position: { chapterId: string | null; nodeId: string | null } | null
   }
   rejected: MigrationRejectedItem[]
@@ -262,6 +278,8 @@ export interface MigrationSummary {
   conflictsSkipped: number
   overwrittenSlots: number[]
   variablesWritten: number
+  skillsGranted: number
+  resourcesWritten: number
   positionWritten: boolean
   rejected: MigrationRejectedItem[]
 }

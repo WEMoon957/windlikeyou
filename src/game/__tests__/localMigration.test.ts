@@ -48,7 +48,28 @@ describe('本机数据采集', () => {
           collectedClueIds: ['clue-b'],
         },
       ],
+      skills: [],
+      resources: [],
     })
+  })
+
+  it('技能与资源一并采集，非法条目被丢弃', () => {
+    const store = memoryStore({
+      'qf-game:guest-id': guestId,
+      [`qf-game:${guestId}:skills`]: JSON.stringify([
+        { skillId: 'ruokui_silver_needle', level: 2 },
+        { skillId: 'Bad-Id', level: 1 },
+        { skillId: 'ruokui_qingling_pill', level: 0 },
+      ]),
+      [`qf-game:${guestId}:resources`]: JSON.stringify([
+        { code: 'insight', amount: 12 },
+        { code: 'insight', amount: -1 },
+      ]),
+    })
+
+    const payload = collectLocalMigrationPayload(store)
+    expect(payload?.skills).toEqual([{ skillId: 'ruokui_silver_needle', level: 2 }])
+    expect(payload?.resources).toEqual([{ code: 'insight', amount: 12 }])
   })
 
   it('没有游客 ID 或没有可迁移内容时返回 null', () => {

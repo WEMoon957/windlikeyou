@@ -424,11 +424,19 @@ export function createLocalGameApi(
       const save = readSaves().find((s) => s.slot === slot)
       if (!save) throw new Error(`槽位 ${slot} 没有存档`)
       const profile = readProfile()
+      // 存档快照里的 skill_* 派生数值可能落后于当前技能等级：按当前等级重算
+      const skills = readSkills()
+      const variables = { ...save.variables }
+      for (const skill of publishedSkills()) {
+        const owned = skills[skill.id]
+        if (!owned) continue
+        Object.assign(variables, skillVariables(skill, owned.level, variables))
+      }
       writeProfile({
         ...profile,
         currentChapterId: save.chapterId,
         currentNodeId: save.nodeId,
-        variables: save.variables,
+        variables,
         collectedClueIds: save.collectedClueIds,
         stats: { ...profile.stats, cluesCollected: save.collectedClueIds.length },
         updatedAt: now(),

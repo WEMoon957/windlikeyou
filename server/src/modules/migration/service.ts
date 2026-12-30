@@ -7,6 +7,7 @@ import { withIdempotency } from '../../middleware/idempotency'
 import { canonicalJson, sanitizeText, sha256 } from '../../utils/crypto'
 import { writeAuditLog } from '../admin/audit'
 import { lockSlot, writeSlotVersion } from '../players/saveWriter'
+import { persistSkillVariables } from '../skills/service'
 import type { MigrationCommitInput, MigrationPayload, ScalarValue } from './schemas'
 
 export interface RejectedItem {
@@ -37,6 +38,10 @@ interface Analysis {
   variables: Record<string, ScalarValue>
   position: Position
   saves: AnalyzedSave[]
+  /** 可迁移的技能：等级已按该技能最高等级封顶 */
+  skills: { id: string; code: string; level: number }[]
+  /** 可迁移的资源余额 */
+  resources: { code: string; amount: number }[]
   rejected: RejectedItem[]
 }
 
@@ -47,6 +52,8 @@ export interface MigrationPreview {
     clues: string[]
     saves: number[]
     variables: string[]
+    skills: string[]
+    resources: string[]
     position: { chapterId: string | null; nodeId: string | null } | null
   }
   rejected: RejectedItem[]
@@ -67,6 +74,8 @@ export interface MigrationResult {
     conflictsSkipped: number
     overwrittenSlots: number[]
     variablesWritten: number
+    skillsGranted: number
+    resourcesWritten: number
     positionWritten: boolean
     rejected: RejectedItem[]
   }
@@ -173,7 +182,40 @@ async function analyze(tx: Queryable, payload: MigrationPayload): Promise<Analys
   // 固定按槽位升序处理：重定位结果不依赖调用方传入 saves 的顺序
   saves.sort((a, b) => a.slot - b.slot)
 
-  return { fingerprint, idempotencyKey, clues, variables: payload.profile.variables, position, saves, rejected }
+  // 技能：只接受已发布技能，等级按该技能最高等级封顶
+  const skillRows = await tx.query<{ id: string; code: string; max_level: number | null }>(
+    `SELECT s.id, s.code,
+            (SELECT max(l.level) FROM story_skill_levels l WHERE l.skill_id = s.id) AS max_level
+     FROM story_skills s
+     JOIN stories st ON st.id = s.story_id AND st.slug = $1
+     WHERE s.status = 'published' AND s.deleted_at IS NULL`,
+    [STORY_SLUG],
+  )
+  const publishedSkills = new Map(skillRows.rows.map((r) => [r.code, r]))
+  const skills: Analysis['skills'] = []
+  payload.skills.forEach((item, index) => {
+    const skill = publishedSkills.get(item.skillId)
+    if (!skill) {
+      rejected.push({ path: `skills[${index}].skillId`, reason: 'UNKNOWN_SKILL' })
+      return
+    }
+    const level = Math.min(item.level, Math.max(1, skill.max_level ?? 1))
+    if (!skills.some((s) => s.code === skill.code)) skills.push({ id: skill.id, code: skill.code, level })
+  })
+
+  const resources = payload.resources.map((r) => ({ code: r.code, amount: r.amount }))
+
+  return {
+    fingerprint,
+    idempotencyKey,
+    clues,
+    variables: payload.profile.variables,
+    position,
+    saves,
+    skills,
+    resources,
+    rejected,
+  }
 }
 
 async function cloudState(
@@ -228,6 +270,8 @@ export async function previewMigration(
       clues: analysis.clues,
       saves: analysis.saves.map((s) => s.slot),
       variables: Object.keys(analysis.variables),
+      skills: analysis.skills.map((s) => s.code),
+      resources: analysis.resources.map((r) => r.code),
       position: localPosition,
     },
     rejected: analysis.rejected,
@@ -359,6 +403,45 @@ export async function commitMigration(
           }
         }
 
+        // 技能：只升不降——云端等级更高时保留云端
+        let skillsGranted = 0
+        for (const skill of analysis.skills) {
+          const ownedRows = await scope.query<{ level: number }>(
+            'SELECT level FROM player_skills WHERE user_id = $1 AND skill_id = $2',
+            [skill.id],
+          )
+          const owned = ownedRows.rows[0]
+          if (!owned) {
+            await scope.query('INSERT INTO player_skills (user_id, skill_id, level) VALUES ($1, $2, $3)', [
+              skill.id,
+              skill.level,
+            ])
+            skillsGranted += 1
+          } else if (owned.level < skill.level) {
+            await scope.query(
+              'UPDATE player_skills SET level = $3, upgraded_at = now() WHERE user_id = $1 AND skill_id = $2',
+              [skill.id, skill.level],
+            )
+            skillsGranted += 1
+          }
+        }
+
+        // 资源：取较大值而不是累加，重复提交不会凭空多出余额
+        let resourcesWritten = 0
+        for (const resource of analysis.resources) {
+          await scope.query(
+            `INSERT INTO player_resources (user_id, code, amount, updated_at)
+             VALUES ($1, $2, $3, now())
+             ON CONFLICT (user_id, code) DO UPDATE SET
+               amount = GREATEST(player_resources.amount, EXCLUDED.amount), updated_at = now()`,
+            [resource.code, resource.amount],
+          )
+          resourcesWritten += 1
+        }
+
+        // 派生数值：按迁移后的技能等级重算，保证技能面板与剧情条件读到的是当前数值
+        await persistSkillVariables(tx, userId)
+
         // 当前位置：仅在云端没有当前位置时写入
         let positionWritten = false
         const cloud = await cloudState(scope)
@@ -462,6 +545,8 @@ export async function commitMigration(
           conflictsSkipped,
           overwrittenSlots,
           variablesWritten,
+          skillsGranted,
+          resourcesWritten,
           positionWritten,
           rejected: analysis.rejected,
         }

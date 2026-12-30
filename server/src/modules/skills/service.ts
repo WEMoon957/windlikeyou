@@ -220,6 +220,48 @@ export async function syncSkillVariables(
   }
 }
 
+/** 把某个技能的派生数值写回玩家变量 */
+async function writeDerivedVariables(
+  scope: ReturnType<typeof forUser>,
+  skill: SkillRow,
+  levels: SkillLevelRow[],
+  level: number,
+  variables: Record<string, Scalar>,
+): Promise<void> {
+  const derived = skillVariables(skill.code, valueConfig(skill, levels), level, variables)
+  for (const [key, value] of Object.entries(derived)) {
+    await scope.query(
+      `INSERT INTO player_variables (user_id, key, value, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [key, JSON.stringify(value)],
+    )
+  }
+}
+
+/**
+ * 整体覆盖玩家变量之后（读档）重新写回技能派生数值：
+ * 存档快照里的 skill_* 可能落后于当前技能等级，直接沿用会与技能面板对不上。
+ */
+export async function persistSkillVariables(tx: TxHandle, userId: string): Promise<void> {
+  const scope = forUser(tx, userId)
+  const owned = await scope.query<{ code: string; level: number }>(
+    `SELECT s.code, ps.level FROM player_skills ps
+     JOIN story_skills s ON s.id = ps.skill_id
+     WHERE ps.user_id = $1`,
+  )
+  if (owned.rows.length === 0) return
+  const rows = await listSkillRows(tx)
+  const levels = await listSkillLevels(tx, rows.map((r) => r.id))
+  const variables = (await listPlayerVariables(tx, userId)) as Record<string, Scalar>
+  const byCode = new Map(rows.map((r) => [r.code, r]))
+  for (const row of owned.rows) {
+    const skill = byCode.get(row.code)
+    if (!skill) continue
+    await writeDerivedVariables(scope, skill, levels.get(skill.id) ?? [], row.level, variables)
+  }
+}
+
 async function runUpgrade(tx: TxHandle, userId: string, skillCode: string): Promise<SkillUpgradeResult> {
   const scope = forUser(tx, userId)
 
@@ -261,15 +303,7 @@ async function runUpgrade(tx: TxHandle, userId: string, skillCode: string): Prom
 
   // 派生数值写回玩家变量：剧情条件即可读取升级后的技能数值
   const variables = (await listPlayerVariables(tx, userId)) as Record<string, Scalar>
-  const derived = skillVariables(skill.code, valueConfig(skill, levels), nextLevel, variables)
-  for (const [key, value] of Object.entries(derived)) {
-    await scope.query(
-      `INSERT INTO player_variables (user_id, key, value, updated_at)
-       VALUES ($1, $2, $3, now())
-       ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-      [key, JSON.stringify(value)],
-    )
-  }
+  await writeDerivedVariables(scope, skill, levels, nextLevel, variables)
 
   const resourceRows = await listPlayerResourceRows(tx, userId)
   const balance = new Map(resourceRows.map((r) => [r.code, r.amount]))

@@ -1,4 +1,10 @@
-import type { LocalMigrationPayload, LocalMigrationSave, Variables } from './contract'
+import type {
+  LocalMigrationPayload,
+  LocalMigrationResource,
+  LocalMigrationSave,
+  LocalMigrationSkill,
+  Variables,
+} from './contract'
 import { GAME_ROOT_KEY } from './localGameApi'
 import type { KeyValueStore } from './storage'
 
@@ -19,6 +25,40 @@ const toIdList = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 500) : []
 
 const toId = (v: unknown): string | null => (typeof v === 'string' && v.length <= 64 ? v : null)
+
+const CODE_RE = /^[a-z][a-z0-9_]{0,63}$/
+
+/** 技能：只保留编码合法、等级在 1–20 之间的条目 */
+const toSkills = (v: unknown): LocalMigrationSkill[] =>
+  Array.isArray(v)
+    ? v
+        .map((item) => {
+          const s = (item ?? {}) as Record<string, unknown>
+          const level = Number(s.level)
+          return {
+            skillId: typeof s.skillId === 'string' ? s.skillId : '',
+            level: Number.isInteger(level) ? level : 0,
+          }
+        })
+        .filter((s) => CODE_RE.test(s.skillId) && s.level >= 1 && s.level <= 20)
+        .slice(0, 50)
+    : []
+
+/** 资源：只保留编码合法、余额非负的条目 */
+const toResources = (v: unknown): LocalMigrationResource[] =>
+  Array.isArray(v)
+    ? v
+        .map((item) => {
+          const r = (item ?? {}) as Record<string, unknown>
+          const amount = Number(r.amount)
+          return {
+            code: typeof r.code === 'string' ? r.code : '',
+            amount: Number.isInteger(amount) ? amount : -1,
+          }
+        })
+        .filter((r) => CODE_RE.test(r.code) && r.amount >= 0 && r.amount <= 100000)
+        .slice(0, 20)
+    : []
 
 const readJson = (raw: string | null): unknown => {
   if (!raw) return null
@@ -42,6 +82,8 @@ export function collectLocalMigrationPayload(store: KeyValueStore): LocalMigrati
     unknown
   >
   const rawSaves = readJson(store.getItem(`${GAME_ROOT_KEY}:${sourceGuestId}:saves`))
+  const skills = toSkills(readJson(store.getItem(`${GAME_ROOT_KEY}:${sourceGuestId}:skills`)))
+  const resources = toResources(readJson(store.getItem(`${GAME_ROOT_KEY}:${sourceGuestId}:resources`)))
 
   const saves: LocalMigrationSave[] = Array.isArray(rawSaves)
     ? rawSaves
@@ -70,6 +112,8 @@ export function collectLocalMigrationPayload(store: KeyValueStore): LocalMigrati
       currentNodeId: toId(profile.currentNodeId),
     },
     saves,
+    skills,
+    resources,
   }
 
   const empty =
@@ -77,6 +121,8 @@ export function collectLocalMigrationPayload(store: KeyValueStore): LocalMigrati
     Object.keys(payload.profile.variables).length === 0 &&
     !payload.profile.currentChapterId &&
     !payload.profile.currentNodeId &&
-    payload.saves.length === 0
+    payload.saves.length === 0 &&
+    skills.length === 0 &&
+    resources.length === 0
   return empty ? null : payload
 }

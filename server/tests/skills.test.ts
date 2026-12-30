@@ -175,6 +175,28 @@ describe('技能系统', () => {
     expect(errorCode(invalid)).toBe('VALIDATION_FAILED')
   })
 
+  it('读档后派生数值按当前技能等级重算，不会沿用存档快照里的旧值', async () => {
+    const c = await guest()
+    await walkToClue(c)
+
+    // 1 级时存档：快照里的派生数值是 1 级的
+    expect(
+      (await c.request('PUT', '/api/game/me/saves/1', { key: idemKey('sv'), body: { name: '技能存档' } })).status,
+    ).toBe(200)
+
+    expect((await upgrade(c, idemKey('up'), 'test_offense')).body.skill.level).toBe(2)
+
+    const loaded = await c.request('POST', '/api/game/me/saves/1/load', { key: idemKey('ld'), body: {} })
+    expect(loaded.status).toBe(200)
+
+    const profile = (await c.request('GET', '/api/game/me/profile')).body
+    // trust 仍是存档时的 10，但派生数值必须按 2 级重算：16 + 10 × 2 = 36
+    expect(profile.variables.trust).toBe(10)
+    expect(profile.variables.skill_test_offense_level).toBe(2)
+    expect(profile.variables.skill_test_offense_damage).toBe(36)
+    expect(profile.variables.skill_test_offense_cooldown).toBe(2)
+  })
+
   it('升级接口不接受客户端传入的等级或费用', async () => {
     const c = await guest()
     await walkToClue(c)

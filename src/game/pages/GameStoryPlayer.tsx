@@ -7,6 +7,9 @@ import { setRemoteAssets } from '../assets/registry'
 import type { AdvanceResult, ChapterNodes, ClueSummary, EndingSummary, NodeChoice, NodeView } from '../api/contract'
 import BattleView from '../battle/BattleView'
 import { resolveBattleConfig } from '../battle/resolve'
+import { toBattleSkill } from '../battle/skills'
+import type { BattleSkill } from '../battle/types'
+import { findSkill, findSkillResource } from '../content/skills'
 import { VnStage } from '../components/vn/VnStage'
 import { useGame } from '../GameContext'
 import '../styles/vn.css'
@@ -59,8 +62,10 @@ export default function GameStoryPlayer() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ending, setEnding] = useState<EndingSummary | null>(null)
-  const [toasts, setToasts] = useState<{ id: string; title: string }[]>([])
+  const [toasts, setToasts] = useState<{ id: string; text: string }[]>([])
   const [chapterTitle, setChapterTitle] = useState('')
+  /** 对决可用的技能：null 表示还没载入（载入完成前不挂载对决，避免中途重置战局） */
+  const [battleSkills, setBattleSkills] = useState<BattleSkill[] | null>(null)
   const clueTitles = useRef(new Map<string, string>())
   /** 已发布结局清单：结局卡片按节点自带的结局 id 还原（重玩时服务端不再下发 ending 事件） */
   const endingsRef = useRef<EndingSummary[]>([])
@@ -172,6 +177,27 @@ export default function GameStoryPlayer() {
   // 离开播放器后回到平静档，避免把上一场的情绪带进大厅与其他页面
   useEffect(() => () => bgm.setMood('calm'), [])
 
+  // 对决出现时载入玩家技能：技能数值已与角色数值联动，载入失败按没有技能处理
+  useEffect(() => {
+    if (!battle) {
+      setBattleSkills(null)
+      return
+    }
+    let cancelled = false
+    setBattleSkills(null)
+    void gameApi
+      .listMySkills()
+      .then((list) => {
+        if (!cancelled) setBattleSkills(list.map(toBattleSkill))
+      })
+      .catch(() => {
+        if (!cancelled) setBattleSkills([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [battle])
+
   const onAction = useCallback(
     async (choice: NodeChoice): Promise<boolean> => {
       if (!data || !currentId || busy) return false
@@ -191,12 +217,28 @@ export default function GameStoryPlayer() {
         // 结局已解锁过（例如重玩）时服务端不再下发 ending，按节点自带的结局 id 兜底
         setEnding(result.ending ?? resolveEnding(result.node))
 
-        const granted = result.events.filter((e) => e.type === 'clue_granted')
-        if (granted.length > 0) {
-          const items = granted.map((e) => ({
-            id: `${result.eventId}-${e.clueId}`,
-            title: clueTitles.current.get(e.clueId) ?? e.clueId,
-          }))
+        // 线索、技能解锁与资源获得都给出提示：技能与资源是玩家推进的直接反馈
+        const items = [
+          ...result.events
+            .filter((e) => e.type === 'clue_granted')
+            .map((e) => ({
+              id: `${result.eventId}-clue-${e.clueId}`,
+              text: `获得线索：${clueTitles.current.get(e.clueId) ?? e.clueId}`,
+            })),
+          ...result.events
+            .filter((e) => e.type === 'skill_unlocked')
+            .map((e) => ({
+              id: `${result.eventId}-skill-${e.skillId}`,
+              text: `领悟技能：${findSkill(e.skillId)?.name ?? e.skillId}`,
+            })),
+          ...result.events
+            .filter((e) => e.type === 'resource_granted')
+            .map((e) => ({
+              id: `${result.eventId}-resource-${e.code}`,
+              text: `获得${findSkillResource(e.code)?.name ?? e.code} ×${e.amount}`,
+            })),
+        ]
+        if (items.length > 0) {
           setToasts((prev) => [...prev, ...items])
           const timer = window.setTimeout(() => {
             setToasts((prev) => prev.filter((t) => !items.some((i) => i.id === t.id)))
@@ -248,6 +290,13 @@ export default function GameStoryPlayer() {
   }
 
   if (battle) {
+    if (battleSkills === null) {
+      return (
+        <div className="vn-root vn-message">
+          <p>载入对决中…</p>
+        </div>
+      )
+    }
     return (
       <>
         <BattleView
@@ -256,6 +305,7 @@ export default function GameStoryPlayer() {
           intro={current.text}
           chapterTitle={chapterTitle}
           busy={busy}
+          skills={battleSkills}
           onFinish={onBattleFinish}
           onExit={() => navigate('/game/story')}
         />
@@ -287,7 +337,7 @@ export default function GameStoryPlayer() {
       ) : null}
       {toasts.map((t) => (
         <div className="vn-toast" key={t.id} role="status">
-          获得线索：{t.title}
+          {t.text}
         </div>
       ))}
     </>

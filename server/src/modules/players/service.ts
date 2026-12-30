@@ -9,6 +9,7 @@ import { sanitizeText, verifyPassword } from '../../utils/crypto'
 import { createGuest } from '../auth/service'
 import type { AuthDeps, AuthResult } from '../auth/service'
 import type { Scalar } from '../advance/engine'
+import { persistSkillVariables } from '../skills/service'
 import { lockSlot, writeSlotVersion } from './saveWriter'
 
 export interface PlayerProfile {
@@ -372,6 +373,9 @@ export async function loadSave(
         )
       }
       const cluesSkipped = save.clue_ids.length - validClues.rows.length
+
+      // 存档快照里的 skill_* 派生数值可能落后于当前技能等级：按当前等级重算写回
+      await persistSkillVariables(tx, userId)
 
       await scope.query(
         `INSERT INTO player_story_states (user_id, story_id, current_chapter_id, current_chapter_version, current_node_id)

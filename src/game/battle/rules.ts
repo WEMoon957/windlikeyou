@@ -290,10 +290,15 @@ export function judge(input: JudgeInput, config: Pick<BattleConfig, 'maxRounds'>
   return 'ongoing'
 }
 
-/** 把结算写进双方状态（气血不会低于 0） */
+/** 把结算写进双方状态（气血不会低于 0，也不会超过上限；技能治疗在此生效） */
 export function applyClash(player: FighterState, enemy: FighterState, clash: ClashOutcome): { player: FighterState; enemy: FighterState } {
+  const heal = clash.healToPlayer ?? 0
   return {
-    player: { ...player, hp: clampHp(player.hp - clash.damageToPlayer), momentum: clash.playerMomentum },
+    player: {
+      ...player,
+      hp: Math.min(player.maxHp, clampHp(player.hp - clash.damageToPlayer) + heal),
+      momentum: clash.playerMomentum,
+    },
     enemy: { ...enemy, hp: clampHp(enemy.hp - clash.damageToEnemy), momentum: clash.enemyMomentum },
   }
 }

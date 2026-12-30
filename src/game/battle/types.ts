@@ -42,6 +42,24 @@ export interface BattleConfig {
   outcomes: { win: string; lose: string }
 }
 
+/**
+ * 技能在对决里的形态：按类型归入三招克制体系（base），
+ * 赢下交手时追加伤害、无论胜负都恢复治疗量，用完进入冷却回合。
+ * 数值来自技能系统（等级基础值 + 角色数值联动），对决只负责使用。
+ */
+export interface BattleSkill {
+  id: string
+  name: string
+  /** 归入三招克制体系的哪一招 */
+  base: BasicMove
+  /** 赢下交手时追加的伤害 */
+  damage: number
+  /** 无论胜负都恢复的气血 */
+  heal: number
+  /** 使用后的冷却回合 */
+  cooldown: number
+}
+
 export interface FighterState {
   hp: number
   maxHp: number
@@ -61,6 +79,10 @@ export interface ClashOutcome {
   parried: boolean
   /** 这一回合的绝技出自哪一方（双方对轰时为 both） */
   ultimate: 'player' | 'enemy' | 'both' | null
+  /** 玩家本回合使用的技能（没有用技能时为空） */
+  skill?: { id: string; name: string }
+  /** 技能为玩家恢复的气血 */
+  healToPlayer?: number
 }
 
 export type BattleStatus = 'ongoing' | 'won' | 'lost'

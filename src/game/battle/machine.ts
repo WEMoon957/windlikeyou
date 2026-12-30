@@ -8,7 +8,7 @@
  */
 import { applyClash, canUseMove, DEFAULT_RULES, judge, planEnemyMove, resolveClash } from './rules'
 import type { BattleRules } from './rules'
-import type { BattleConfig, ClashOutcome, FighterState, MoveId } from './types'
+import type { BattleConfig, BattleSkill, ClashOutcome, FighterState, MoveId } from './types'
 
 export type BattlePhase = 'intro' | 'choose' | 'resolve' | 'won' | 'lost'
 
@@ -47,20 +47,53 @@ export interface BattleState {
   attempt: number
   rng: number
   seed: number
+  /** 玩家可用的技能：外部传入，状态机只读 */
+  skills: BattleSkill[]
+  /** 各技能剩余冷却回合（0 或缺省表示可用） */
+  cooldowns: Record<string, number>
 }
 
 export type BattleAction =
   | { type: 'start' }
-  | { type: 'choose'; move: MoveId }
+  /** 带 skillId 时按技能的归入招式结算，并附加技能效果 */
+  | { type: 'choose'; move: MoveId; skillId?: string }
   | { type: 'impact' }
   | { type: 'settle' }
   | { type: 'retry'; seed: number }
+
+/** 技能是否可用：已拥有且不在冷却中 */
+export const canUseSkill = (state: BattleState, skillId: string): boolean =>
+  state.skills.some((s) => s.id === skillId) && (state.cooldowns[skillId] ?? 0) <= 0
+
+/** 技能效果：赢下交手追加伤害；无论胜负都恢复治疗量 */
+function withSkill(clash: ClashOutcome, skill: BattleSkill): ClashOutcome {
+  return {
+    ...clash,
+    damageToEnemy: clash.winner === 'player' ? clash.damageToEnemy + skill.damage : clash.damageToEnemy,
+    healToPlayer: skill.heal,
+    skill: { id: skill.id, name: skill.name },
+  }
+}
+
+/** 回合结束后推进冷却：全部减一，本回合用过的技能重新计时 */
+function tickCooldowns(state: BattleState, usedSkillId: string | null): Record<string, number> {
+  const next: Record<string, number> = {}
+  for (const [id, left] of Object.entries(state.cooldowns)) {
+    if (left > 1) next[id] = left - 1
+  }
+  if (usedSkillId) {
+    const skill = state.skills.find((s) => s.id === usedSkillId)
+    if (skill) next[skill.id] = skill.cooldown
+  }
+  return next
+}
 
 export function createBattleState(
   config: BattleConfig,
   seed: number,
   attempt = 1,
   rules: BattleRules = DEFAULT_RULES,
+  skills: BattleSkill[] = [],
 ): BattleState {
   const player: FighterState = { hp: config.player.hp, maxHp: config.player.hp, momentum: 0 }
   const enemy: FighterState = { hp: config.enemy.hp, maxHp: config.enemy.hp, momentum: 0 }
@@ -87,6 +120,8 @@ export function createBattleState(
     attempt,
     rng: plan.rng,
     seed: seed >>> 0,
+    skills,
+    cooldowns: {},
   }
 }
 
@@ -98,7 +133,7 @@ export function battleReducer(
 ): BattleState {
   switch (action.type) {
     case 'retry':
-      return createBattleState(config, action.seed, state.attempt + 1, rules)
+      return createBattleState(config, action.seed, state.attempt + 1, rules, state.skills)
 
     case 'start':
       return state.phase === 'intro' ? { ...state, phase: 'choose' } : state
@@ -106,11 +141,17 @@ export function battleReducer(
     case 'choose': {
       if (state.phase !== 'choose') return state
       if (!canUseMove(action.move, state.player, rules)) return state
-      const clash = resolveClash(action.move, state.enemyMove, state.player.momentum, state.enemy.momentum, rules)
+      // 技能：必须拥有且不在冷却中；结算按技能的归入招式进行
+      const skill = action.skillId ? state.skills.find((s) => s.id === action.skillId) : undefined
+      if (action.skillId && !skill) return state
+      if (skill && (state.cooldowns[skill.id] ?? 0) > 0) return state
+      const move = skill ? skill.base : action.move
+      const resolved = resolveClash(move, state.enemyMove, state.player.momentum, state.enemy.momentum, rules)
+      const clash = skill ? withSkill(resolved, skill) : resolved
       return {
         ...state,
         phase: 'resolve',
-        lastClash: { playerMove: action.move, enemyMove: state.enemyMove, clash },
+        lastClash: { playerMove: move, enemyMove: state.enemyMove, clash },
         committed: false,
       }
     }
@@ -149,6 +190,8 @@ export function battleReducer(
         return { ...committed, phase: status === 'won' ? 'won' : 'lost', ending }
       }
 
+      const cooldowns = tickCooldowns(committed, record.clash.skill?.id ?? null)
+
       const plan = planEnemyMove(
         {
           playerMomentum: committed.player.momentum,
@@ -172,6 +215,7 @@ export function battleReducer(
         committed: false,
         suddenDeath: committed.suddenDeath || committed.round >= config.maxRounds,
         rng: plan.rng,
+        cooldowns,
       }
     }
   }

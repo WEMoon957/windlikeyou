@@ -34,8 +34,23 @@ export const RULES_COPY = [
   '气势蓄满可施展绝技，用掉即清空',
 ]
 
+/** 技能发动的补充旁白：没有用技能时为空 */
+function skillLine(clash: ClashOutcome): string {
+  if (!clash.skill) return ''
+  const parts: string[] = []
+  if (clash.winner === 'player' && clash.damageToEnemy > 0) parts.push('追加伤害')
+  const heal = clash.healToPlayer ?? 0
+  if (heal > 0) parts.push(`恢复 ${heal} 点气血`)
+  return parts.length > 0 ? `「${clash.skill.name}」发动：${parts.join('，')}。` : `「${clash.skill.name}」发动。`
+}
+
 /** 一回合交手的旁白 */
 export function describeClash(clash: ClashOutcome, playerMove: MoveId, enemyMove: MoveId): string {
+  const skill = skillLine(clash)
+  return `${baseClashLine(clash, playerMove, enemyMove)}${skill}`
+}
+
+function baseClashLine(clash: ClashOutcome, playerMove: MoveId, enemyMove: MoveId): string {
   if (clash.ultimate === 'both') return '绝技与杀招正面相撞，气浪炸开，双方俱伤。'
   if (clash.ultimate === 'player') {
     return clash.parried ? '绝技被对方稳稳挡下，反震之力倒涌而回。' : '绝技倾泻而出，对方避无可避。'

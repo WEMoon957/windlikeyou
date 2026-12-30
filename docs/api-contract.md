@@ -115,7 +115,15 @@ interface NodeView { id; type; speaker; sceneId; text; choices: { id; kind; labe
 interface AdvanceResult { eventId; idempotent; node: NodeView; state; events: EngineEvent[]; chapterCompleted: boolean; ending: EndingSummary | null }
 
 // 迁移：只包含 qf-game:* 的白名单字段
-interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClueIds; variables; currentChapterId; currentNodeId }; saves: { slot; name; chapterId; nodeId; variables; collectedClueIds }[] }
+interface LocalMigrationPayload {
+  sourceGuestId: string
+  profile: { collectedClueIds; variables; currentChapterId; currentNodeId }
+  saves: { slot; name; chapterId; nodeId; variables; collectedClueIds }[]
+  /** 本地已获得的技能与等级：云端只升不降，等级按技能最高等级封顶 */
+  skills: { skillId: string; level: number }[]
+  /** 本地升级资源余额：云端取较大值，不累加 */
+  resources: { code: string; amount: number }[]
+}
 ```
 
 完整定义见 `src/game/api/contract.ts`；错误码见 `server/src/errors.ts`。
@@ -253,7 +261,17 @@ interface HistoricalEventDetail extends HistoricalEventSummary {
 - 派生值写回玩家变量：`skill_{code}_damage` / `_heal` / `_cooldown` / `_level`（`player_variables.key` 只允许小写字母、数字与下划线）。剧情条件因此可以直接读取技能数值，实现「升级 → 数值变化 → 剧情分支」的闭环。
 - 数值公式在前端 `src/game/engine/skills.ts` 与服务端 `server/src/modules/skills/values.ts` 各实现一份，语义一致，由 `server/tests/skills.test.ts` 的对照用例保证不漂移。
 
-### 9.4 新增错误码
+### 9.4 技能在对决中的使用
+
+对决（`src/game/battle/**`）把技能作为**强化招式**：按类型归入三招克制体系（攻伐→抢攻、疗愈/守御→格挡、辅助→破防），结算仍按该招式判定胜负——
+
+- 赢下交手：在招式伤害之外追加技能伤害；
+- 无论胜负：恢复技能治疗量（不超过气血上限）；
+- 用完进入冷却：技能面板上的 `cooldown` 回合内不可再用。
+
+技能数值（伤害 / 治疗 / 冷却）直接取自 `listMySkills()`，即等级基础值 + 角色数值联动后的结果，因此升级技能会立刻反映到对决里。不带技能的对决行为与数值完全不变（`createBattleState` 的技能参数可选）。
+
+### 9.5 新增错误码
 
 `SKILL_NOT_FOUND`（404，技能不存在或未发布）、`SKILL_NOT_OWNED`（409，尚未获得）、`SKILL_MAX_LEVEL`（409，已满级）、`INSUFFICIENT_RESOURCE`（409，资源不足）。
 
