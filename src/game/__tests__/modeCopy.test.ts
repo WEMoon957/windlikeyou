@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { gameModeCopy } from '../modeCopy'
 
 describe('游戏模式文案', () => {
@@ -13,6 +13,19 @@ describe('游戏模式文案', () => {
     expect(copy.notice).toContain('服务端')
     expect(copy.notice).not.toContain('本地模式')
     expect(copy.notice).not.toContain('本机浏览器')
+  })
+
+  it('ZCode 游客预览不承诺持久云存档或账号绑定', () => {
+    vi.stubEnv('VITE_GAME_GUEST_PREVIEW', '1')
+    try {
+      const copy = gameModeCopy('http')
+      expect(copy.label).toBe('游客预览')
+      expect(copy.notice).toContain('重启或重新部署可能清空')
+      expect(copy.notice).toContain('暂不支持账号绑定')
+      expect(gameModeCopy('local').label).toBe('本地模式')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   it('本地模式保留本机存储提醒与本地错误标题', () => {

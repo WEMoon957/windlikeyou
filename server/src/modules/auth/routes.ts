@@ -41,6 +41,12 @@ const isUniqueViolation = (err: unknown): boolean =>
 
 export function createAuthRouter(deps: AppDeps): Router {
   const router = Router()
+  // ZCode 游客预览设 isProduction=true，但无真实邮件通道；不能提供虚假的账号能力。
+  if (deps.config.isProduction && deps.config.MAIL_PROVIDER === 'log') {
+    router.use(['/auth/code', '/auth/register', '/auth/login', '/session/bind', '/auth/password-reset'], (_req, _res, next) => {
+      next(new AppError('FORBIDDEN', '当前为临时游客预览，暂不支持邮箱账号操作'))
+    })
+  }
   const authLimit = createRateLimiter(deps.config, { windowMs: MINUTE, max: 10, key: ipKeyFactory(deps.config) })
   // 游客会话创建同样要限流：否则单个客户端可以无限制造游客主体
   const sessionLimit = createRateLimiter(deps.config, { windowMs: MINUTE, max: 60, key: ipKeyFactory(deps.config) })

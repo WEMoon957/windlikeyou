@@ -17,14 +17,15 @@ export interface RollbackOutcome {
 
 /** 迁移目录：优先 MIGRATIONS_DIR，其次工作目录下的 server/migrations，最后相对本文件 */
 export function resolveMigrationsDir(): string {
-  const candidates = [
-    process.env.MIGRATIONS_DIR,
-    path.resolve(process.cwd(), 'server/migrations'),
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations'),
-  ].filter((p): p is string => !!p)
-  const found = candidates.find((p) => existsSync(p))
-  if (!found) throw new Error('找不到迁移目录 server/migrations')
-  return found
+  // CJS 单文件部署的 import.meta.url 不可用；只在前两个路径都不存在时才走源码兜底。
+  for (const candidate of [process.env.MIGRATIONS_DIR, path.resolve(process.cwd(), 'server/migrations')]) {
+    if (candidate && existsSync(candidate)) return candidate
+  }
+  if (import.meta.url) {
+    const candidate = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../migrations')
+    if (existsSync(candidate)) return candidate
+  }
+  throw new Error('找不到迁移目录 server/migrations（部署时请设置 MIGRATIONS_DIR）')
 }
 
 const MIGRATION_LOCK_KEY = 728391001

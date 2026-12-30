@@ -75,3 +75,16 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     isProduction,
   }
 }
+
+/** ZCode Sites 只有临时磁盘，不能注入数据库或邮件密钥。
+ * 独立入口显式选择游客预览；不放宽标准生产入口的检查。 */
+export function loadPglitePreviewConfig(env: Record<string, string | undefined> = process.env): Config {
+  const config = loadConfig({
+    ...env,
+    NODE_ENV: 'development',
+    MAIL_PROVIDER: 'log',
+    SESSION_COOKIE_SECURE: 'always',
+    SESSION_TOKEN_IN_BODY: '0',
+  })
+  return { ...config, NODE_ENV: 'production', isProduction: true }
+}

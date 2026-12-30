@@ -32,6 +32,7 @@ const formatTime = (iso: string) => {
 export default function GameProgress() {
   const { session, profile, ready, error: contextError, mode, refresh } = useGame()
   const copy = gameModeCopy(mode)
+  const guestPreview = mode === 'http' && import.meta.env.VITE_GAME_GUEST_PREVIEW === '1'
   const [saveName, setSaveName] = useState('')
   const [toast, setToast] = useState('')
   const [formError, setFormError] = useState('')
@@ -249,7 +250,12 @@ export default function GameProgress() {
         </dl>
       </div>
 
-      {mode === 'http' ? (
+      {guestPreview ? (
+        <div className="g-panel">
+          <h2>账号</h2>
+          <p className="g-note">当前站点仅支持临时游客体验，站点重启或重新部署可能清空存档，不支持邮箱注册、账号绑定或跨设备同步。</p>
+        </div>
+      ) : mode === 'http' ? (
         <div className="g-panel">
           <h2>账号</h2>
           {session?.account ? (
@@ -346,7 +352,7 @@ export default function GameProgress() {
         </div>
       )}
 
-      {mode === 'http' && (
+      {mode === 'http' && !guestPreview && (
         <div className="g-panel">
           <h2>本机数据迁移</h2>
           <p className="g-note">

@@ -169,6 +169,10 @@ npm run server:rollback  # 回滚最新一个已应用迁移（需 server/migrat
 npm run server:dev       # 启动 API
 ```
 
+## ZCode Sites 游客预览
+
+`npm run build:zcode` 生成独立的 ZCode Sites 单进程发布产物（Node 24、PGlite、同源 HTTP）。平台临时磁盘会被回收，邮箱账户暂不可用；不可视为持久化正式生产。发布与本地验证步骤见 [ZCode 预览部署手册](deploy/zcode-runbook.md)。
+
 ## 目录结构
 
 ```text

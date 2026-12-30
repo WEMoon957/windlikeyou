@@ -14,8 +14,9 @@
     "server:rollback": "tsx server/scripts/rollback.ts",
     "server:seed": "tsx server/scripts/seed.ts",
     "server:dev": "tsx server/src/index.ts",
-    "server:seed:dump": "tsx server/scripts/dumpSeedContent.ts build/seed-content.json",
-    "server:pglite:snapshot": "tsx server/scripts/makePgliteSnapshot.ts build/pglite-snapshot server/migrations"
+    "server:seed:dump": "node --import tsx server/scripts/dumpSeedContent.ts build/seed-content.json",
+    "server:pglite:snapshot": "node --import tsx server/scripts/makePgliteSnapshot.ts build/pglite-snapshot server/migrations",
+    "build:zcode": "sh deploy/zcode-build.sh"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

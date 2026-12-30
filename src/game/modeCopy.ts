@@ -20,6 +20,16 @@ export interface GameModeCopy {
 }
 
 export function gameModeCopy(mode: GameApiMode): GameModeCopy {
+  if (mode === 'http' && import.meta.env.VITE_GAME_GUEST_PREVIEW === '1') {
+    return {
+      label: '游客预览',
+      phase: '视觉小说样板 · 游客预览',
+      notice: '临时游客预览：存档在当前站点实例内，重启或重新部署可能清空，暂不支持账号绑定与跨设备同步。',
+      playerIdLabel: '玩家 ID（临时）',
+      playerIdSource: '当前实例签发',
+      loadErrorTitle: '读取预览数据失败',
+    }
+  }
   if (mode === 'http') {
     return {
       label: '云端模式',
