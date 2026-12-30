@@ -41,6 +41,7 @@ export async function loadFrontendContent(): Promise<SeedContent> {
       characters: characters.characters as SeedContent['characters'],
       clues: catalog.clues as SeedContent['clues'],
       endings: catalog.endings as SeedContent['endings'],
+      skills: catalog.skillCatalog as SeedContent['skills'],
       pendingPlaceholders: catalog.pendingPlaceholders as SeedContent['pendingPlaceholders'],
       storyChapters: (story.storyChapters ?? []) as SeedStoryChapter[],
       assets: await loadManifest(),

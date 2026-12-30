@@ -134,6 +134,7 @@ describe('审计与迁移的完整性', () => {
         '0005_p0_integrity_fixes.sql',
         '0006_clue_image_assets.sql',
         '0007_email_notify_purpose.sql',
+        '0008_skills.sql',
       ]
       expect(first.applied).toEqual(all)
       const second = await runMigrations(db)

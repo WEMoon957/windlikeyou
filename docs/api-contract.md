@@ -52,10 +52,14 @@
 | GET | `/api/game/characters` | `listCharacters()` | 角色图鉴 |
 | GET | `/api/game/clues` | `listClues()` | 线索档案（仅已发布） |
 | GET | `/api/game/endings` | `listEndings()` | 结局配置（仅已发布） |
+| GET | `/api/game/skills` | `listSkills()` | 技能目录与等级曲线（仅已发布） |
 | GET | `/api/game/pending-placeholders` | `listPendingPlaceholders()` | 待作者确认的设定占位（仅标题） |
 | GET | `/api/game/content/version` | `getContentVersion()` | 内容版本指纹（失效本地缓存用） |
 | GET | `/api/game/me/clues` | `listMyClues()` | 服务端已发放的线索 id |
 | GET | `/api/game/me/endings` | `listMyEndings()` | 玩家已解锁的结局 id，**只读** |
+| GET | `/api/game/me/skills` | `listMySkills()` | 玩家已获得的技能与有效数值 |
+| GET | `/api/game/me/resources` | `listSkillResources()` | 升级资源余额 |
+| POST | `/api/game/me/skills/{id}/upgrade` | `upgradeSkill(skillId)` | 消耗资源升级技能（需幂等键） |
 | GET | `/api/game/me/relationships` | `getRelationships()` | 人物关系当前值，**只读** |
 | GET | `/api/game/me/saves` | `listSaves()` | 存档槽位列表 |
 | PUT | `/api/game/me/saves/{slot}` | `createSave(slot, name?, overwrite?)` | 新建存档；覆盖必须显式 `overwrite: true` |
@@ -98,6 +102,13 @@ interface RelationshipState { characterId; kind; value }   // 只读，仅服务
 interface SaveSlot { slot; name; chapterId; chapterVersion; nodeId; variables; collectedClueIds; createdAt; updatedAt }
 interface LoadedSave extends SaveSlot { contentUpdated?: boolean; cluesSkipped?: number }
 
+// 技能：内容（公开目录）与玩家状态
+interface SkillLevelView { level; damage; heal; cooldown; cost }   // cost = 升到该等级消耗的资源
+interface SkillSummary { id; name; description; characterId; kind; resourceCode; unlockHint; maxLevel; levels: SkillLevelView[] }
+interface PlayerSkill { skillId; name; description; characterId; kind; level; maxLevel; damage; heal; cooldown; nextCost; canUpgrade; unlockedAt }
+interface SkillResource { code; amount }
+interface SkillUpgradeResult { idempotent: boolean; skill: PlayerSkill; resources: SkillResource[] }
+
 // 推进：客户端只提交「当前节点 + 动作」
 interface AdvanceInput { chapterId: string; chapterVersion: number; nodeId: string; action: { type: 'choice' | 'continue' | 'interact'; targetId?: string } }
 interface NodeView { id; type; speaker; sceneId; text; choices: { id; kind; label; available }[] }
@@ -117,6 +128,8 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 | 会话创建时间 | `qf-game:guest-created-at` | — |
 | 玩家档案 | `qf-game:{guestId}:profile` | 含已收录线索与统计 |
 | 存档槽位 | `qf-game:{guestId}:saves` | 槽位 1–3 |
+| 已获技能 | `qf-game:{guestId}:skills` | 技能 code → 等级与解锁时间 |
+| 升级资源 | `qf-game:{guestId}:resources` | 资源 code → 余额 |
 
 - 游戏数据统一使用 `qf-game:*` 前缀，**不读写既有站点的 `qf-rk:*` 键**（信件、阅读偏好、阅读进度）。
 - `resetAll()` 只清理 `qf-game:*`；HTTP 模式下迁移向导同样只读取 `qf-game:*`（`src/game/api/localMigration.ts`）。
@@ -151,7 +164,7 @@ interface LocalMigrationPayload { sourceGuestId: string; profile: { collectedClu
 - `story_nodes.origin`：`canon`（正史，改写自已发布正文）/ `original`（游戏原创分支）；
 - `story_nodes.status`：`draft | pending_author | approved | published | retired`（**未公开设定一律 `pending_author`，不得编造**）；
 - `story_nodes.visual`：`jsonb`，只存 `assetId`（背景、插画、人物立绘及位置/说话者），不存文件路径；
-- `story_conditions.owner_type` 扩展出 `chapter`（章节解锁条件）。
+- `story_conditions.owner_type` 扩展出 `chapter`（章节解锁条件）与 `skill`（技能解锁条件，见 §9）。
 
 ### 7.2 读取接口的字段扩展
 
@@ -204,3 +217,43 @@ interface HistoricalEventDetail extends HistoricalEventSummary {
 - 首条事件：`milinna-palace-move`「芈琳娜乔迁新皇宫」，2026-12-23，`royal`，`national_major`，`relatedCharacters: [{ id: 'mi-linna', name: '芈琳娜' }]`，`published`，`occurred`，`image: 'images/history/milinna-palace-move.webp'`。
 - 种子幂等：`seedContent` 按 `code` upsert，仅在字段确有变化时更新 `updated_at`；重复执行不会新增行、不会改动 `created_at` 或行 id。
 - 前端 `HistoryApi`（`src/history/api/contract.ts`）：`listEvents()` / `getEvent(id)`。local 实现读取 `src/data/historicalEvents.ts` 并同样过滤 `draft`；http 实现请求上述只读端点。`VITE_HISTORY_API_MODE` 未设置时跟随 `VITE_GAME_API_MODE`，`VITE_HISTORY_API_BASE` 未设置时跟随 `VITE_GAME_API_BASE`。
+## 9. 技能系统（v2.2 追加）
+
+迁移见 `server/migrations/0008_skills.sql`（回滚脚本 `server/migrations/down/0008_skills.down.sql`）。技能内容来自前端 `src/game/content/skills.ts`，由 `server/scripts/seed.ts` 按 code 幂等 upsert，与线索 / 章节同一条种子链路。
+
+### 9.1 数据结构
+
+| 表 | 作用 |
+|---|---|
+| `story_skills` | 技能内容：名称、归属人物、类型、消耗资源、解锁提示、与角色数值联动的系数（`power_variable` + 伤害 / 治疗权重） |
+| `story_skill_levels` | 等级曲线：每个等级一行，`damage` / `heal` / `cooldown` 与升到该等级所需 `cost` |
+| `player_skills` | 玩家已获得的技能与等级（`UNIQUE (user_id, skill_id)` 保证不重复发放） |
+| `player_resources` | 升级资源余额（`insight` 心得），条件更新保证不会被扣成负数 |
+
+- 技能解锁条件复用 `story_conditions`（`owner_type = 'skill'`），与剧情条件同一套求值；没有解锁条件的技能只能由剧情效果显式解锁。
+- 剧情条件新增 `has_skill`（subject 为技能 code）；剧情效果新增 `unlock_skill`（关键剧情节点解锁）与 `grant_resource`（发放升级资源）。
+
+### 9.2 获得与升级
+
+- **获得**：每次推进剧情后，服务端重新求值全部已发布技能的解锁条件，命中且玩家尚未拥有的技能写入 `player_skills`（1 级）并产出 `skill_unlocked` 事件；剧情效果 `unlock_skill` 同样生效。三类来源：完成特定任务（章节完成 / 线索 / 剧情变量）、关键剧情节点（效果显式解锁）、剧情标记达标（变量条件，如击败敌人的标记位）。
+- **升级**：`POST /api/game/me/skills/{id}/upgrade` 需 `Idempotency-Key`；服务端锁住玩家技能行，校验已获得、未满级、资源充足后扣资源并提升等级。客户端**不能**传等级或费用，多余字段一律 `VALIDATION_FAILED`。
+- **幂等**：同键重放返回首次结果（`X-Idempotent-Replay: true`），不会重复扣费。
+
+### 9.3 与角色数值体系的联动
+
+技能有效数值 = 等级基础值 + 角色数值 × 系数：
+
+```
+伤害 = 等级伤害 + floor(角色数值 × 伤害权重)
+治疗 = 等级治疗 + floor(角色数值 × 治疗权重)
+冷却 = 等级冷却
+```
+
+- 角色数值取自玩家变量（如 `ruokui_trust` 若葵的信任、`resolve` 主角的决心），由剧情选项累积。
+- 派生值写回玩家变量：`skill_{code}_damage` / `_heal` / `_cooldown` / `_level`（`player_variables.key` 只允许小写字母、数字与下划线）。剧情条件因此可以直接读取技能数值，实现「升级 → 数值变化 → 剧情分支」的闭环。
+- 数值公式在前端 `src/game/engine/skills.ts` 与服务端 `server/src/modules/skills/values.ts` 各实现一份，语义一致，由 `server/tests/skills.test.ts` 的对照用例保证不漂移。
+
+### 9.4 新增错误码
+
+`SKILL_NOT_FOUND`（404，技能不存在或未发布）、`SKILL_NOT_OWNED`（409，尚未获得）、`SKILL_MAX_LEVEL`（409，已满级）、`INSUFFICIENT_RESOURCE`（409，资源不足）。
+

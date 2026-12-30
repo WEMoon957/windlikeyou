@@ -8,6 +8,7 @@ import type { Database } from '../../database/client'
 import type { EndingSummary } from '../content/repository'
 import { applyEffects, evaluateConditions, relationshipKey } from './engine'
 import type { ConditionRow, EffectRow, EngineEvent, EngineState, Scalar } from './engine'
+import { syncSkillVariables, unlockEligibleSkills } from '../skills/service'
 
 export interface AdvanceInput {
   chapterId: string
@@ -152,6 +153,14 @@ export async function loadEngineState(scope: UserScope, tx: Queryable, storyId: 
      JOIN story_endings e ON e.id = pe.ending_id
      WHERE pe.user_id = $1`,
   )
+  const skillRows = await scope.query<{ code: string }>(
+    `SELECT s.code FROM player_skills ps
+     JOIN story_skills s ON s.id = ps.skill_id
+     WHERE ps.user_id = $1`,
+  )
+  const resourceRows = await scope.query<{ code: string; amount: number }>(
+    'SELECT code, amount FROM player_resources WHERE user_id = $1',
+  )
   const boundRows = await tx.query<{
     code: string
     kind: string
@@ -172,6 +181,8 @@ export async function loadEngineState(scope: UserScope, tx: Queryable, storyId: 
     relationships: new Map(relationshipRows.rows.map((r) => [relationshipKey(r.code, r.kind), r.value])),
     completedChapters: new Set(chapterRows.rows.map((r) => r.code)),
     endings: new Set(endingRows.rows.map((r) => r.code)),
+    skills: new Set(skillRows.rows.map((r) => r.code)),
+    resources: new Map(resourceRows.rows.map((r) => [r.code, r.amount])),
     relationshipBounds: new Map(
       boundRows.rows.map((r) => [
         relationshipKey(r.code, r.kind),
@@ -375,9 +386,12 @@ async function runAdvance(
   )
   const variablesBefore = { ...engineState.variables }
   const events = applyEffects(effectRows.rows, engineState, { chapterCode: input.chapterId })
+  // 条件解锁：技能解锁条件与剧情条件同一套求值，推进剧情后自动解锁
+  const unlockedByCondition = await unlockEligibleSkills(tx, userId, engineState)
+  for (const skillId of unlockedByCondition) events.push({ type: 'skill_unlocked', skillId })
   const chapterCompleted = events.some((e) => e.type === 'chapter_completed')
 
-  // 6. 单事务写入：事件流水 → 变量 → 线索 → 关系 → 结局 → 章节 → 位置 → 统计
+  // 6. 单事务写入：事件流水 → 线索 → 关系 → 结局 → 章节 → 技能 → 资源 → 变量 → 位置 → 统计
   const eventRows = await scope.query<{ id: string }>(
     `INSERT INTO player_event_records
        (user_id, idempotency_key, action_type, chapter_id, chapter_version, node_id, action_payload, result)
@@ -394,16 +408,6 @@ async function runAdvance(
     ],
   )
   const eventId = eventRows.rows[0].id
-
-  for (const [key, value] of Object.entries(engineState.variables)) {
-    if (variablesBefore[key] === value) continue
-    await scope.query(
-      `INSERT INTO player_variables (user_id, key, value, updated_at)
-       VALUES ($1, $2, $3, now())
-       ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
-      [key, JSON.stringify(value)],
-    )
-  }
 
   let ending: EndingSummary | null = null
   for (const event of events) {
@@ -460,7 +464,42 @@ async function runAdvance(
          ON CONFLICT (user_id, chapter_id, chapter_version) DO NOTHING`,
         [chapter.id, chapter.version, eventId],
       )
+    } else if (event.type === 'skill_unlocked') {
+      const unlocked = await scope.query<{ id: string }>(
+        `INSERT INTO player_skills (user_id, skill_id)
+         SELECT $1, s.id FROM story_skills s
+         WHERE s.code = $2 AND s.status = 'published' AND s.deleted_at IS NULL
+         ON CONFLICT (user_id, skill_id) DO NOTHING
+         RETURNING id`,
+        [event.skillId],
+      )
+      if (unlocked.rows.length === 0) {
+        // 技能不存在（配置错误）或已被并发解锁；后者由唯一约束兜底，不重复发放
+        const exists = await tx.query('SELECT 1 FROM story_skills WHERE code = $1', [event.skillId])
+        if (exists.rows.length === 0) throw new Error(`内容配置错误：解锁了不存在的技能 ${event.skillId}`)
+      }
+    } else if (event.type === 'resource_granted') {
+      await scope.query(
+        `INSERT INTO player_resources (user_id, code, amount, updated_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (user_id, code) DO UPDATE SET
+           amount = player_resources.amount + EXCLUDED.amount, updated_at = now()`,
+        [event.code, event.amount],
+      )
     }
+  }
+
+  // 派生数值：技能有效数值写回玩家变量，必须在技能行落库之后执行
+  await syncSkillVariables(tx, userId, engineState)
+
+  for (const [key, value] of Object.entries(engineState.variables)) {
+    if (variablesBefore[key] === value) continue
+    await scope.query(
+      `INSERT INTO player_variables (user_id, key, value, updated_at)
+       VALUES ($1, $2, $3, now())
+       ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`,
+      [key, JSON.stringify(value)],
+    )
   }
 
   await scope.query(

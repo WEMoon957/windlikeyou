@@ -1,9 +1,20 @@
 import { characters, findCharacter } from '../../data/characters'
-import { clues, endings, gameChapters, pendingPlaceholders, relationshipConfig, scenes } from '../content/catalog'
+import {
+  clues,
+  endings,
+  gameChapters,
+  pendingPlaceholders,
+  relationshipConfig,
+  scenes,
+  skillCatalog,
+} from '../content/catalog'
+import { findSkill } from '../content/skills'
+import type { SkillConfig } from '../content/skills'
 import { findStoryChapter, getStoryNode, storyChapters } from '../content/story'
 import type { StoryChapterData, StoryNode } from '../content/story/types'
 import { applyEffects, evaluateConditions } from '../engine/engine'
 import type { EngineState } from '../engine/engine'
+import { maxSkillLevel, nextUpgradeCost, skillNumbers, skillVariables } from '../engine/skills'
 import { listAssets as listBundledAssets } from '../assets/registry'
 import { isPlayableAsset } from '../assets/types'
 import type {
@@ -15,7 +26,11 @@ import type {
   GuestSession,
   NodeView,
   PlayerProfile,
+  PlayerSkill,
   SaveSlot,
+  SkillResource,
+  SkillSummary,
+  SkillUpgradeResult,
 } from './contract'
 import type { KeyValueStore } from './storage'
 
@@ -67,8 +82,48 @@ const ACTION_KIND: Record<AdvanceInput['action']['type'], 'choice' | 'next' | 'i
   interact: 'interact',
 }
 
+/** 已发布技能：与目录的发布规则一致 */
+const publishedSkills = () => skillCatalog.filter((s) => s.status === 'published')
+
 const ENDINGS_KEY = 'endings'
 const COMPLETED_KEY = 'completed-chapters'
+const SKILLS_KEY = 'skills'
+const RESOURCES_KEY = 'resources'
+
+/** 本地记录：已获得技能（等级 + 解锁时间） */
+interface LocalSkill {
+  level: number
+  unlockedAt: string
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v)
+
+/** 玩家技能视图：数值已与角色数值体系联动 */
+const toPlayerSkill = (
+  skill: SkillConfig,
+  owned: LocalSkill,
+  variables: Record<string, string | number | boolean>,
+  resources: Record<string, number>,
+): PlayerSkill => {
+  const numbers = skillNumbers(skill, owned.level, variables)
+  const cost = nextUpgradeCost(skill.levels, owned.level)
+  return {
+    skillId: skill.id,
+    name: skill.name,
+    description: skill.description,
+    characterId: skill.characterId,
+    kind: skill.kind,
+    level: owned.level,
+    maxLevel: maxSkillLevel(skill.levels),
+    damage: numbers.damage,
+    heal: numbers.heal,
+    cooldown: numbers.cooldown,
+    nextCost: cost,
+    canUpgrade: cost !== null && (resources[skill.resourceCode] ?? 0) >= cost,
+    unlockedAt: owned.unlockedAt,
+  }
+}
 
 /** 已发布线索的 id 集合：用于校验剧情发放的线索确实存在（与服务端校验一致） */
 const PUBLISHED_CLUE_IDS: ReadonlySet<string> = new Set(
@@ -103,6 +158,46 @@ export function createLocalGameApi(
 
   /** 所有玩家数据都挂在当前游客会话下，调用方无法指定别人的 id */
   const key = (name: string) => `${GAME_ROOT_KEY}:${ensureSession().guestId}:${name}`
+
+  /** 已获得的技能：等级与解锁时间 */
+  const readSkills = (): Record<string, LocalSkill> => {
+    const raw = store.getItem(key(SKILLS_KEY))
+    if (!raw) return {}
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (!isRecord(parsed)) return {}
+      const out: Record<string, LocalSkill> = {}
+      for (const [code, entry] of Object.entries(parsed)) {
+        if (!isRecord(entry)) continue
+        const level = Number(entry.level)
+        if (!Number.isFinite(level) || level < 1) continue
+        const unlockedAt = typeof entry.unlockedAt === 'string' ? entry.unlockedAt : now()
+        out[code] = { level: Math.trunc(level), unlockedAt }
+      }
+      return out
+    } catch {
+      return {}
+    }
+  }
+
+  /** 升级资源余额 */
+  const readResources = (): Record<string, number> => {
+    const raw = store.getItem(key(RESOURCES_KEY))
+    if (!raw) return {}
+    try {
+      const parsed: unknown = JSON.parse(raw)
+      if (!isRecord(parsed)) return {}
+      const out: Record<string, number> = {}
+      for (const [code, amount] of Object.entries(parsed)) {
+        const value = Number(amount)
+        if (!Number.isFinite(value) || value < 0) continue
+        out[code] = Math.trunc(value)
+      }
+      return out
+    } catch {
+      return {}
+    }
+  }
 
   const defaultProfile = (guestId: string): PlayerProfile => ({
     guestId,
@@ -193,6 +288,8 @@ export function createLocalGameApi(
     completedChapters: new Set(readList(COMPLETED_KEY)),
     endings: new Set(readList(ENDINGS_KEY)),
     relationshipBounds: new Map(),
+    skills: new Set(Object.keys(readSkills())),
+    resources: new Map(Object.entries(readResources())),
   })
 
   const toNodeView = (chapter: StoryChapterData, node: StoryNode, state: EngineState): NodeView => {
@@ -370,6 +467,71 @@ export function createLocalGameApi(
       return readList(ENDINGS_KEY)
     },
 
+    async listSkills(): Promise<SkillSummary[]> {
+      return publishedSkills().map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        characterId: skill.characterId,
+        kind: skill.kind,
+        resourceCode: skill.resourceCode,
+        unlockHint: skill.unlockHint,
+        maxLevel: maxSkillLevel(skill.levels),
+        levels: skill.levels.map((l) => ({
+          level: l.level,
+          damage: l.damage,
+          heal: l.heal,
+          cooldown: l.cooldown,
+          cost: l.cost,
+        })),
+      }))
+    },
+
+    async listMySkills(): Promise<PlayerSkill[]> {
+      const skills = readSkills()
+      const variables = readProfile().variables
+      const resources = readResources()
+      return publishedSkills()
+        .filter((skill) => skills[skill.id] !== undefined)
+        .map((skill) => toPlayerSkill(skill, skills[skill.id], variables, resources))
+    },
+
+    async listSkillResources(): Promise<SkillResource[]> {
+      return Object.entries(readResources()).map(([code, amount]) => ({ code, amount }))
+    },
+
+    async upgradeSkill(skillId: string): Promise<SkillUpgradeResult> {
+      const skill = findSkill(skillId)
+      if (!skill) throw new Error('技能不存在或尚未发布')
+      const skills = readSkills()
+      const owned = skills[skillId]
+      if (!owned) throw new Error('尚未获得该技能，无法升级')
+      const cost = nextUpgradeCost(skill.levels, owned.level)
+      if (cost === null) throw new Error('该技能已满级')
+
+      const resources = readResources()
+      const balance = resources[skill.resourceCode] ?? 0
+      if (balance < cost) throw new Error('资源不足，无法升级该技能')
+      resources[skill.resourceCode] = balance - cost
+
+      const nextLevel = owned.level + 1
+      skills[skillId] = { ...owned, level: nextLevel }
+      write(RESOURCES_KEY, JSON.stringify(resources))
+      write(SKILLS_KEY, JSON.stringify(skills))
+
+      // 派生数值写回玩家变量：剧情条件即可读取升级后的技能数值
+      const profile = readProfile()
+      const variables = { ...profile.variables }
+      Object.assign(variables, skillVariables(skill, nextLevel, variables))
+      writeProfile({ ...profile, variables, updatedAt: now() })
+
+      return {
+        idempotent: false,
+        skill: toPlayerSkill(skill, skills[skillId], variables, resources),
+        resources: Object.entries(resources).map(([code, amount]) => ({ code, amount })),
+      }
+    },
+
     async advance(input: AdvanceInput): Promise<AdvanceResult> {
       const chapter = findStoryChapter(input.chapterId)
       if (!chapter) throw new Error('章节不存在或暂无可玩内容')
@@ -409,6 +571,24 @@ export function createLocalGameApi(
         // 传入已发布线索清单：发放不存在的线索要当场报内容错误，而不是静默计入统计
         knownClueIds: PUBLISHED_CLUE_IDS,
       })
+      // 条件解锁：技能解锁条件与剧情条件同一套求值
+      const skills = readSkills()
+      for (const skill of publishedSkills()) {
+        if (state.skills.has(skill.id)) continue
+        if (skill.unlock.length === 0) continue
+        if (!evaluateConditions(skill.unlock, state)) continue
+        state.skills.add(skill.id)
+        events.push({ type: 'skill_unlocked', skillId: skill.id })
+      }
+      // 剧情效果解锁的技能同样登记（解锁时间为本次推进时间）
+      for (const code of state.skills) {
+        if (!skills[code]) skills[code] = { level: 1, unlockedAt: now() }
+      }
+      // 派生数值写回玩家变量：剧情条件即可读取技能数值
+      for (const skill of publishedSkills()) {
+        if (!state.skills.has(skill.id)) continue
+        Object.assign(state.variables, skillVariables(skill, skills[skill.id]?.level ?? 1, state.variables))
+      }
       const chapterCompleted = events.some((e) => e.type === 'chapter_completed')
       const endingEvent = events.find((e) => e.type === 'ending_unlocked')
       const ending: EndingSummary | null = endingEvent
@@ -431,6 +611,8 @@ export function createLocalGameApi(
       writeProfile(nextProfile)
       writeList(ENDINGS_KEY, [...state.endings])
       writeList(COMPLETED_KEY, [...state.completedChapters])
+      write(SKILLS_KEY, JSON.stringify(skills))
+      write(RESOURCES_KEY, JSON.stringify(Object.fromEntries(state.resources)))
 
       return {
         eventId: makeId(),

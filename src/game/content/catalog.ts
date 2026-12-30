@@ -1,5 +1,6 @@
 import { chapters as novelChapters, parseBlocks } from '../../data/chapters'
 import { findStoryChapter, storyChapters } from './story'
+import { skills, skillResources } from './skills'
 import type { ChapterSummary, ClueSummary, EndingSummary, PendingPlaceholder, RelationshipState, SceneSummary } from '../api/contract'
 
 const firstParagraph = (source: string) => {
@@ -357,3 +358,9 @@ export const endings: EndingSummary[] = storyChapters.flatMap((chapter) =>
 
 /** 人物关系配置：数值与触发事件待作者确认；前端只读 */
 export const relationshipConfig: RelationshipState[] = []
+
+/** 技能目录：等级曲线、解锁条件与角色数值联动系数见 src/game/content/skills.ts */
+export const skillCatalog = skills
+
+/** 升级资源目录：查证剧情所得的心得 */
+export const skillResourceCatalog = skillResources

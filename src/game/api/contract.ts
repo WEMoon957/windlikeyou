@@ -166,6 +166,8 @@ export type EngineEvent =
   | { type: 'relationship_changed'; characterId: string; kind: string; delta: number; value: number }
   | { type: 'ending_unlocked'; endingId: string }
   | { type: 'chapter_completed'; chapterId: string }
+  | { type: 'skill_unlocked'; skillId: string }
+  | { type: 'resource_granted'; code: string; amount: number }
 
 export interface AdvanceState {
   chapterId: string
@@ -280,6 +282,64 @@ export interface MigrationStatus {
   committedAt: string | null
 }
 
+/* ---------------- 技能系统 ---------------- */
+
+/** 技能等级数值：伤害 / 治疗 / 冷却 / 升到该等级的资源消耗 */
+export interface SkillLevelView {
+  level: number
+  damage: number
+  heal: number
+  cooldown: number
+  cost: number
+}
+
+/** 技能内容（公开目录） */
+export interface SkillSummary {
+  id: string
+  name: string
+  description: string
+  /** 归属角色 */
+  characterId: string | null
+  kind: string
+  /** 升级消耗的资源 code */
+  resourceCode: string
+  /** 解锁提示 */
+  unlockHint: string
+  maxLevel: number
+  levels: SkillLevelView[]
+}
+
+/** 玩家已获得的技能：数值已与角色数值体系联动 */
+export interface PlayerSkill {
+  skillId: string
+  name: string
+  description: string
+  characterId: string | null
+  kind: string
+  level: number
+  maxLevel: number
+  damage: number
+  heal: number
+  cooldown: number
+  /** 升到下一级需要的资源；已满级为 null */
+  nextCost: number | null
+  /** 当前资源是否足够升级 */
+  canUpgrade: boolean
+  unlockedAt: string
+}
+
+/** 升级资源余额 */
+export interface SkillResource {
+  code: string
+  amount: number
+}
+
+export interface SkillUpgradeResult {
+  idempotent: boolean
+  skill: PlayerSkill
+  resources: SkillResource[]
+}
+
 export interface CollectResult {
   clueId: string
   collected: boolean
@@ -332,6 +392,14 @@ export interface GameApi {
   listMyClues(): Promise<string[]>
   /** 玩家已解锁的结局 id（只读）；用于区分「已解锁」与「尚未解锁」的结局 */
   listMyEndings(): Promise<string[]>
+  /** 技能目录（已发布技能与等级曲线） */
+  listSkills(): Promise<SkillSummary[]>
+  /** 玩家已获得的技能（数值已与角色数值体系联动） */
+  listMySkills(): Promise<PlayerSkill[]>
+  /** 升级资源余额 */
+  listSkillResources(): Promise<SkillResource[]>
+  /** 升级技能：消耗资源，等级与数值由服务端判定 */
+  upgradeSkill(skillId: string): Promise<SkillUpgradeResult>
   getRelationships(): Promise<RelationshipState[]>
   listSaves(): Promise<SaveSlot[]>
   /** overwrite 必须显式为 true 才会覆盖已有槽位（HTTP 模式由服务端强制） */
@@ -369,6 +437,10 @@ export const ENDPOINTS = {
   listPendingPlaceholders: { method: 'GET', path: '/api/game/pending-placeholders' },
   getContentVersion: { method: 'GET', path: '/api/game/content/version' },
   listMyClues: { method: 'GET', path: '/api/game/me/clues' },
+  listSkills: { method: 'GET', path: '/api/game/skills' },
+  listMySkills: { method: 'GET', path: '/api/game/me/skills' },
+  listSkillResources: { method: 'GET', path: '/api/game/me/resources' },
+  upgradeSkill: { method: 'POST', path: '/api/game/me/skills/{id}/upgrade' },
   getRelationships: { method: 'GET', path: '/api/game/me/relationships' },
   listSaves: { method: 'GET', path: '/api/game/me/saves' },
   createSave: { method: 'PUT', path: '/api/game/me/saves/{slot}' },

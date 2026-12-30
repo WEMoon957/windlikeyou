@@ -22,6 +22,7 @@ const ALL = [
   '0005_p0_integrity_fixes.sql',
   '0006_clue_image_assets.sql',
   '0007_email_notify_purpose.sql',
+  '0008_skills.sql',
 ]
 
 const appliedVersions = async () =>
@@ -47,7 +48,7 @@ const columnExists = async (name: string) =>
   ).rows[0].n > 0
 
 describe('0003_historical_events / 0004_historical_event_media 迁移与回滚', () => {
-  it('首次迁移应用 0001–0007，表可写入、日期按 YYYY-MM-DD 返回、插画三列就位', async () => {
+  it('首次迁移应用 0001–0008，表可写入、日期按 YYYY-MM-DD 返回、插画三列就位', async () => {
     const first = await runMigrations(db)
     expect(first.applied).toEqual(ALL)
     expect(await tableExists('historical_events')).toBe(true)
@@ -99,7 +100,16 @@ describe('0003_historical_events / 0004_historical_event_media 迁移与回滚',
     ).rejects.toThrow(/historical_events_image_alt_chk/)
   })
 
-  it('回滚 0004：先回滚 0007 与 0006，再撤插画三列；迁移记录只剩 0001–0003、历史事件行保留', async () => {
+  it('回滚 0004：先回滚 0008、0007 与 0006，再撤插画三列；迁移记录只剩 0001–0003、历史事件行保留', async () => {
+    const skills = await rollbackMigration(db, '0008_skills.sql')
+    expect(skills).toEqual({
+      rolledBack: '0008_skills.sql',
+      remaining: ALL.slice(0, 7),
+    })
+    // 技能表随回滚消失，剧情条件与效果恢复原约束
+    expect(await tableExists('story_skills')).toBe(false)
+    expect(await tableExists('player_skills')).toBe(false)
+
     const topmost = await rollbackMigration(db, '0007_email_notify_purpose.sql')
     expect(topmost).toEqual({
       rolledBack: '0007_email_notify_purpose.sql',
@@ -151,7 +161,7 @@ describe('0003_historical_events / 0004_historical_event_media 迁移与回滚',
     expect(stories.rows).toEqual([{ slug: 'rollback-keep', title: '回滚保留故事' }])
   })
 
-  it('再次迁移只应用 0003–0007；已应用 0007 时回滚 0003 被拒绝', async () => {
+  it('再次迁移只应用 0003–0008；已应用 0008 时回滚 0003 被拒绝', async () => {
     const again = await runMigrations(db)
     expect(again.applied).toEqual([
       '0003_historical_events.sql',
@@ -159,6 +169,7 @@ describe('0003_historical_events / 0004_historical_event_media 迁移与回滚',
       '0005_p0_integrity_fixes.sql',
       '0006_clue_image_assets.sql',
       '0007_email_notify_purpose.sql',
+      '0008_skills.sql',
     ])
     expect(again.skipped).toEqual(['0001_init.sql', '0002_story_visual.sql'])
     expect(await tableExists('historical_events')).toBe(true)
@@ -167,7 +178,10 @@ describe('0003_historical_events / 0004_historical_event_media 迁移与回滚',
     expect(await appliedVersions()).toEqual(ALL)
   })
 
-  it('回滚 0007/0006/0005/0004 后再次回滚被拒绝（尚未应用），缺少回滚脚本的版本与未知版本也报错', async () => {
+  it('回滚 0008/0007/0006/0005/0004 后再次回滚被拒绝（尚未应用），缺少回滚脚本的版本与未知版本也报错', async () => {
+    const skills = await rollbackMigration(db, '0008_skills.sql')
+    expect(skills.remaining).toEqual(ALL.slice(0, 7))
+
     const topmost = await rollbackMigration(db, '0007_email_notify_purpose.sql')
     expect(topmost.remaining).toEqual(ALL.slice(0, 6))
 

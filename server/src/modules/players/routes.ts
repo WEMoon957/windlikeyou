@@ -13,6 +13,8 @@ import type { SessionMeta } from '../../middleware/session'
 import type { AppDeps, AuthedRequest } from '../../types'
 import { asyncRoute, noStore } from '../../utils/http'
 import { advance, listNodes } from '../advance/service'
+import { listMyResources, listMySkills, upgradeSkill } from '../skills/service'
+import { SkillCodeParamSchema, UpgradeSkillBodySchema } from '../skills/schemas'
 import {
   deleteSave,
   getProfile,
@@ -109,6 +111,37 @@ export function createPlayersRouter(deps: AppDeps): Router {
     '/me/saves',
     asyncRoute(async (req, res) => {
       res.json(await listSaves(deps.db, (req as AuthedRequest).auth.userId))
+    }),
+  )
+
+  // 玩家技能：已获得的技能与有效数值
+  router.get(
+    '/me/skills',
+    asyncRoute(async (req, res) => {
+      res.json(await listMySkills(deps.db, (req as AuthedRequest).auth.userId))
+    }),
+  )
+
+  // 升级资源余额
+  router.get(
+    '/me/resources',
+    asyncRoute(async (req, res) => {
+      res.json(await listMyResources(deps.db, (req as AuthedRequest).auth.userId))
+    }),
+  )
+
+  // 升级技能：幂等键 + 服务端行锁，客户端不传等级与费用
+  router.post(
+    '/me/skills/:code/upgrade',
+    writeLimit,
+    asyncRoute(async (req, res) => {
+      const auth = (req as AuthedRequest).auth
+      const code = SkillCodeParamSchema.parse(req.params.code)
+      UpgradeSkillBodySchema.parse(req.body ?? {})
+      const key = requireIdempotencyKey(req)
+      const { replay, value } = await upgradeSkill(deps.db, auth.userId, key, code)
+      res.setHeader('X-Idempotent-Replay', replay ? 'true' : 'false')
+      res.json(value)
     }),
   )
 

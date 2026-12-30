@@ -192,7 +192,10 @@ const nodes: StoryNode[] = [
     sceneId: 'scene-ruyi',
     text: '起初一切正常。可当她的灵力经过胸口附近时，一缕黑气从经脉深处浮现，像是察觉到了外来的力量，竟主动朝她的灵力缠绕过去。若葵立即收手。',
     visual: { illustration: 'ill-ruokui-lingxi', transition: 'dissolve' },
-    effects: [{ kind: 'grant_clue', subject: 'clue-lingxi-trace' }],
+    effects: [
+      { kind: 'grant_clue', subject: 'clue-lingxi-trace' },
+      { kind: 'grant_resource', subject: 'insight', value: 1 },
+    ],
     choices: [next('go', 'lingxi-3')],
   },
   {
@@ -251,7 +254,10 @@ const nodes: StoryNode[] = [
     sceneId: 'scene-ruyi',
     text: '她取来一张白纸，将银针在纸上轻轻划过。纸面竟慢慢显出一道暗红色的纹路——那纹路像一片枫叶，却只有半边完整。',
     visual: { illustration: 'ill-half-maple', transition: 'dissolve' },
-    effects: [{ kind: 'grant_clue', subject: 'clue-half-maple' }],
+    effects: [
+      { kind: 'grant_clue', subject: 'clue-half-maple' },
+      { kind: 'grant_resource', subject: 'insight', value: 2 },
+    ],
     choices: [next('go', 'maple-2')],
   },
   {

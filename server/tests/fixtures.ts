@@ -171,6 +171,70 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
     [JSON.stringify({ title: '待作者确认的设定' })],
   )
 
+  // 技能：test_offense 由解锁条件（取得线索）解锁；test_effect 由关键节点的 unlock_skill 效果解锁
+  const skillTest = await one(
+    `INSERT INTO story_skills
+       (story_id, code, title, description, kind, resource_code, unlock_hint,
+        power_variable, damage_power_weight, heal_power_weight, status, sort_order)
+     VALUES ($1, 'test_offense', '测试技能', '条件解锁的测试技能', 'offense', 'insight', '取得线索后解锁',
+             'trust', 2, 0, 'published', 0) RETURNING id`,
+    [story.id],
+  )
+  await tx.query(
+    `INSERT INTO story_skill_levels (skill_id, level, damage, heal, cooldown, cost)
+     VALUES ($1, 1, 10, 0, 3, 0), ($1, 2, 16, 0, 2, 2), ($1, 3, 24, 0, 1, 5)`,
+    [skillTest.id],
+  )
+  await tx.query(
+    `INSERT INTO story_conditions (owner_type, owner_id, kind, subject, operator, value, sort_order)
+     VALUES ('skill', $1, 'has_clue', 'clue-a', 'eq', 'true'::jsonb, 0)`,
+    [skillTest.id],
+  )
+
+  const skillEffect = await one(
+    `INSERT INTO story_skills
+       (story_id, code, title, description, kind, resource_code, unlock_hint,
+        power_variable, damage_power_weight, heal_power_weight, status, sort_order)
+     VALUES ($1, 'test_effect', '节点解锁技能', '由关键节点解锁的测试技能', 'support', 'insight', '关键节点后解锁',
+             'trust', 0, 1, 'published', 1) RETURNING id`,
+    [story.id],
+  )
+  await tx.query(
+    `INSERT INTO story_skill_levels (skill_id, level, damage, heal, cooldown, cost)
+     VALUES ($1, 1, 0, 5, 4, 0), ($1, 2, 0, 8, 3, 3)`,
+    [skillEffect.id],
+  )
+
+  // 永远不会被解锁的技能：验证「未获得的技能不能升级」
+  await one(
+    `INSERT INTO story_skills
+       (story_id, code, title, description, kind, resource_code, unlock_hint,
+        power_variable, damage_power_weight, heal_power_weight, status, sort_order)
+     VALUES ($1, 'test_locked', '未解锁技能', '没有解锁条件的技能', 'heal', 'insight', '尚未解锁',
+             'trust', 0, 1, 'published', 2) RETURNING id`,
+    [story.id],
+  )
+
+  // 以「已获得技能」为条件的技能：验证 has_skill 条件可以落库并参与求值
+  const skillGate = await one(
+    `INSERT INTO story_skills
+       (story_id, code, title, description, kind, resource_code, unlock_hint,
+        power_variable, damage_power_weight, heal_power_weight, status, sort_order)
+     VALUES ($1, 'test_skill_gate', '技能解锁技能', '以已获得技能为条件的技能', 'support', 'insight', '掌握银针渡厄后领悟',
+             'trust', 0, 1, 'published', 3) RETURNING id`,
+    [story.id],
+  )
+  await tx.query(
+    `INSERT INTO story_skill_levels (skill_id, level, damage, heal, cooldown, cost)
+     VALUES ($1, 1, 0, 4, 5, 0)`,
+    [skillGate.id],
+  )
+  await tx.query(
+    `INSERT INTO story_conditions (owner_type, owner_id, kind, subject, operator, value, sort_order)
+     VALUES ('skill', $1, 'has_skill', 'test_offense', 'eq', 'true'::jsonb, 0)`,
+    [skillGate.id],
+  )
+
   const node = async (code: string, type: string, text: string, isEntry = false, speaker?: string): Promise<string> =>
     (
       await one(
@@ -226,7 +290,10 @@ export async function seedTestContent(tx: Queryable): Promise<void> {
     )
   await effect('choice', askChoice, 'add_variable', 'trust', 10)
   await effect('choice', askChoice, 'change_relationship', 'char-a:trust', 150)
+  await effect('choice', askChoice, 'grant_resource', 'insight', 3)
   await effect('choice', takeChoice, 'grant_clue', 'clue-a', null)
+  await effect('node', clue, 'grant_resource', 'insight', 1)
+  await effect('node', clue, 'unlock_skill', 'test_effect', null)
   await effect('node', end, 'complete_chapter', '', null)
   await effect('node', end, 'unlock_ending', 'end-a', null)
   await effect('node', end, 'set_variable', 'finished', true)

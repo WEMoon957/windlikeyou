@@ -8,7 +8,7 @@ export type StoryOrigin = 'canon' | 'original'
 
 export type NodeType = 'narration' | 'dialogue' | 'scene' | 'choice' | 'clue' | 'chapter_end' | 'ending'
 
-export type ConditionKind = 'variable' | 'has_clue' | 'relationship' | 'chapter_completed'
+export type ConditionKind = 'variable' | 'has_clue' | 'relationship' | 'chapter_completed' | 'has_skill'
 export type CompareOperator = 'eq' | 'ne' | 'gt' | 'gte' | 'lt' | 'lte'
 
 export type EffectKind =
@@ -18,6 +18,8 @@ export type EffectKind =
   | 'change_relationship'
   | 'unlock_ending'
   | 'complete_chapter'
+  | 'unlock_skill'
+  | 'grant_resource'
 
 export interface StoryCondition {
   kind: ConditionKind

@@ -10,6 +10,8 @@ const emptyState = (): EngineState => ({
   completedChapters: new Set<string>(),
   endings: new Set<string>(),
   relationshipBounds: new Map(),
+  skills: new Set<string>(),
+  resources: new Map<string, number>(),
 })
 
 describe('本地剧情引擎', () => {

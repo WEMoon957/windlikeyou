@@ -2,6 +2,7 @@ import { Router } from 'express'
 import type { AppDeps } from '../../types'
 import { asyncRoute, noStore, sendCacheable } from '../../utils/http'
 import { listPublicAssets } from '../assets/repository'
+import { listSkills } from '../skills/service'
 import {
   contentVersion,
   listChapters,
@@ -44,6 +45,11 @@ export function createContentRouter(deps: AppDeps): Router {
   router.get(
     '/endings',
     asyncRoute(async (req, res) => sendCacheable(req, res, await listEndings(deps.db))),
+  )
+  // 技能目录：已发布技能与等级曲线（公开内容，匿名可访问）
+  router.get(
+    '/skills',
+    asyncRoute(async (req, res) => sendCacheable(req, res, await listSkills(deps.db))),
   )
   router.get(
     '/pending-placeholders',

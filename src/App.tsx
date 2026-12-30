@@ -25,6 +25,7 @@ const GameStory = lazyWithRetry(() => import('./game/pages/GameStory'))
 const GameStoryPlayer = lazyWithRetry(() => import('./game/pages/GameStoryPlayer'))
 const GameWorld = lazyWithRetry(() => import('./game/pages/GameWorld'))
 const GameCharacters = lazyWithRetry(() => import('./game/pages/GameCharacters'))
+const GameSkills = lazyWithRetry(() => import('./game/pages/GameSkills'))
 const GameClues = lazyWithRetry(() => import('./game/pages/GameClues'))
 const GameEndings = lazyWithRetry(() => import('./game/pages/GameEndings'))
 const GameProgress = lazyWithRetry(() => import('./game/pages/GameProgress'))
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="story/:chapterId/play" element={<GameStoryPlayer />} />
             <Route path="world" element={<GameWorld />} />
             <Route path="characters" element={<GameCharacters />} />
+            <Route path="skills" element={<GameSkills />} />
             <Route path="clues" element={<GameClues />} />
             <Route path="endings" element={<GameEndings />} />
             <Route path="progress" element={<GameProgress />} />

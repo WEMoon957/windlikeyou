@@ -12,6 +12,7 @@ const TABS = [
   { to: '/game/story', label: '剧情主线', end: false },
   { to: '/game/world', label: '世界探索', end: false },
   { to: '/game/characters', label: '角色图鉴', end: false },
+  { to: '/game/skills', label: '技能', end: false },
   { to: '/game/clues', label: '线索档案', end: false },
   { to: '/game/endings', label: '结局收藏', end: false },
   { to: '/game/progress', label: '我的进度', end: false },

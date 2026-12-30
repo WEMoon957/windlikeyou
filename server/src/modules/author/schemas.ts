@@ -7,7 +7,13 @@ const OriginSchema = z.enum(['canon', 'original'])
 const NodeStatusSchema = z.enum(['draft', 'pending_author', 'approved', 'published', 'retired'])
 const NodeTypeSchema = z.enum(['narration', 'dialogue', 'scene', 'choice', 'clue', 'chapter_end', 'ending'])
 const ChoiceKindSchema = z.enum(['choice', 'next', 'interact'])
-const ConditionKindSchema = z.enum(['variable', 'has_clue', 'relationship', 'chapter_completed'])
+const ConditionKindSchema = z.enum([
+  'variable',
+  'has_clue',
+  'relationship',
+  'chapter_completed',
+  'has_skill',
+])
 const OperatorSchema = z.enum(['eq', 'ne', 'gt', 'gte', 'lt', 'lte'])
 const EffectKindSchema = z.enum([
   'set_variable',
@@ -16,6 +22,8 @@ const EffectKindSchema = z.enum([
   'change_relationship',
   'unlock_ending',
   'complete_chapter',
+  'unlock_skill',
+  'grant_resource',
 ])
 
 /** 条件 / 效果的值只允许标量或 null（引擎只处理标量） */

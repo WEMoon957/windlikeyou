@@ -18,9 +18,13 @@ import type {
   MigrationStatus,
   PendingPlaceholder,
   PlayerProfile,
+  PlayerSkill,
   RelationshipState,
   SaveSlot,
   SceneSummary,
+  SkillResource,
+  SkillSummary,
+  SkillUpgradeResult,
   VerificationPurpose,
 } from './contract'
 
@@ -184,6 +188,18 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
       const { endingIds } = await request<{ endingIds: string[] }>('GET', '/api/game/me/endings')
       return endingIds
     },
+
+    listSkills: () => request<SkillSummary[]>('GET', '/api/game/skills'),
+
+    listMySkills: () => request<PlayerSkill[]>('GET', '/api/game/me/skills'),
+
+    listSkillResources: () => request<SkillResource[]>('GET', '/api/game/me/resources'),
+
+    upgradeSkill: (skillId: string) =>
+      request<SkillUpgradeResult>('POST', `/api/game/me/skills/${encodeURIComponent(skillId)}/upgrade`, {
+        key: newKey(),
+        body: {},
+      }),
 
     getRelationships: () => request<RelationshipState[]>('GET', '/api/game/me/relationships'),
     listSaves: () => request<SaveSlot[]>('GET', '/api/game/me/saves'),

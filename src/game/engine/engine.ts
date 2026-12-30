@@ -21,6 +21,10 @@ export interface EngineState {
   completedChapters: Set<string>
   endings: Set<string>
   relationshipBounds: Map<string, RelationshipBound>
+  /** 已获得的技能 code */
+  skills: Set<string>
+  /** 升级资源余额：key 为资源 code */
+  resources: Map<string, number>
 }
 
 export type EngineEvent =
@@ -29,6 +33,8 @@ export type EngineEvent =
   | { type: 'relationship_changed'; characterId: string; kind: string; delta: number; value: number }
   | { type: 'ending_unlocked'; endingId: string }
   | { type: 'chapter_completed'; chapterId: string }
+  | { type: 'skill_unlocked'; skillId: string }
+  | { type: 'resource_granted'; code: string; amount: number }
 
 const DEFAULT_BOUND: RelationshipBound = { min: 0, max: 100, initial: 0 }
 
@@ -66,6 +72,8 @@ export function evaluateCondition(condition: StoryCondition, state: EngineState)
     }
     case 'chapter_completed':
       return compare(state.completedChapters.has(condition.subject), condition.operator, condition.value ?? true)
+    case 'has_skill':
+      return compare(state.skills.has(condition.subject), condition.operator, condition.value ?? true)
     default:
       throw new Error(`内容配置错误：未知的条件类型 ${condition.kind}`)
   }
@@ -156,6 +164,23 @@ export function applyEffects(
           state.completedChapters.add(code)
           events.push({ type: 'chapter_completed', chapterId: code })
         }
+        break
+      }
+      case 'unlock_skill': {
+        // 已获得的技能不重复解锁（幂等）
+        if (!state.skills.has(effect.subject)) {
+          state.skills.add(effect.subject)
+          events.push({ type: 'skill_unlocked', skillId: effect.subject })
+        }
+        break
+      }
+      case 'grant_resource': {
+        const amount = asNumber(effect.value, `资源 ${effect.subject} 的数量`)
+        const current = state.resources.get(effect.subject) ?? 0
+        const next = current + amount
+        if (next < 0) throw new Error(`内容配置错误：资源 ${effect.subject} 不足以扣除 ${-amount}`)
+        state.resources.set(effect.subject, next)
+        events.push({ type: 'resource_granted', code: effect.subject, amount })
         break
       }
       default:

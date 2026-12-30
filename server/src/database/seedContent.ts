@@ -81,6 +81,31 @@ export interface SeedPlaceholder {
   status: ContentStatus
 }
 
+/** 技能内容：等级曲线 + 解锁条件 + 与角色数值联动的系数 */
+export interface SeedSkillLevel {
+  level: number
+  damage: number
+  heal: number
+  cooldown: number
+  cost: number
+}
+
+export interface SeedSkill {
+  id: string
+  name: string
+  description: string
+  characterId: string | null
+  kind: string
+  resourceCode: string
+  unlockHint: string
+  unlock: SeedStoryCondition[]
+  levels: SeedSkillLevel[]
+  powerVariable: string
+  damagePowerWeight: number
+  healPowerWeight: number
+  status: ContentStatus
+}
+
 export interface SeedStoryCondition {
   kind: string
   subject: string
@@ -198,6 +223,8 @@ export interface SeedContent {
   assets?: SeedAsset[]
   /** 历史大事件档案（未提供时不改动库中已有条目） */
   historicalEvents?: SeedHistoricalEvent[]
+  /** 技能目录（未提供时不改动库中已有条目） */
+  skills?: SeedSkill[]
 }
 
 export interface SeedCounts {
@@ -211,6 +238,7 @@ export interface SeedCounts {
   nodes: number
   assets: number
   historicalEvents: number
+  skills: number
 }
 
 const deleteOwned = async (tx: Queryable, ownerIds: string[]): Promise<void> => {
@@ -547,6 +575,86 @@ async function seedHistoricalEvents(
   }
 }
 
+/**
+ * 技能目录：技能定义、等级曲线与解锁条件。
+ * 解锁条件复用 story_conditions（owner_type = 'skill'），与剧情条件同一套求值。
+ */
+async function seedSkills(
+  tx: Queryable,
+  skills: SeedSkill[],
+  characterIds: Map<string, string>,
+  storyId: string,
+): Promise<number> {
+  let sort = 0
+  for (const skill of skills) {
+    const characterId = skill.characterId ? (characterIds.get(skill.characterId) ?? null) : null
+    if (skill.characterId && !characterId) {
+      throw new Error(`技能 ${skill.id} 引用了不存在的人物 ${skill.characterId}`)
+    }
+    const r = await tx.query<{ id: string }>(
+      `INSERT INTO story_skills
+         (story_id, code, title, description, character_id, kind, resource_code, unlock_hint,
+          power_variable, damage_power_weight, heal_power_weight, status, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+       ON CONFLICT (code) DO UPDATE SET
+         title = EXCLUDED.title, description = EXCLUDED.description,
+         character_id = EXCLUDED.character_id, kind = EXCLUDED.kind,
+         resource_code = EXCLUDED.resource_code, unlock_hint = EXCLUDED.unlock_hint,
+         power_variable = EXCLUDED.power_variable,
+         damage_power_weight = EXCLUDED.damage_power_weight,
+         heal_power_weight = EXCLUDED.heal_power_weight,
+         status = EXCLUDED.status, sort_order = EXCLUDED.sort_order,
+         deleted_at = NULL, updated_at = now()
+       RETURNING id`,
+      [
+        storyId,
+        skill.id,
+        skill.name,
+        skill.description,
+        characterId,
+        skill.kind,
+        skill.resourceCode,
+        skill.unlockHint,
+        skill.powerVariable,
+        skill.damagePowerWeight,
+        skill.healPowerWeight,
+        skill.status ?? 'published',
+        sort++,
+      ],
+    )
+    const skillId = r.rows[0].id
+
+    for (const level of skill.levels) {
+      await tx.query(
+        `INSERT INTO story_skill_levels (skill_id, level, damage, heal, cooldown, cost)
+         VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (skill_id, level) DO UPDATE SET
+           damage = EXCLUDED.damage, heal = EXCLUDED.heal,
+           cooldown = EXCLUDED.cooldown, cost = EXCLUDED.cost, updated_at = now()`,
+        [skillId, level.level, level.damage, level.heal, level.cooldown, level.cost],
+      )
+    }
+
+    await tx.query('DELETE FROM story_conditions WHERE owner_type = $1 AND owner_id = $2', ['skill', skillId])
+    let conditionSort = 0
+    for (const condition of skill.unlock) {
+      await tx.query(
+        `INSERT INTO story_conditions (owner_type, owner_id, kind, subject, operator, value, sort_order)
+         VALUES ('skill', $1, $2, $3, $4, $5, $6)`,
+        [
+          skillId,
+          condition.kind,
+          condition.subject,
+          condition.operator,
+          JSON.stringify(condition.value ?? null),
+          conditionSort++,
+        ],
+      )
+    }
+  }
+  return skills.length
+}
+
 export async function seedContent(tx: Queryable, content: SeedContent): Promise<SeedCounts> {
   const story = await tx.query<{ id: string }>(
     `INSERT INTO stories (slug, title, status)
@@ -755,6 +863,9 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     nodeCount += await seedStoryChapter(tx, chapter, chapterId, characterIds, sceneIds)
   }
 
+  const skills = content.skills ?? []
+  const skillCount = await seedSkills(tx, skills, characterIds, storyId)
+
   // 清单为空时跳过，不报错
   const assets = content.assets ?? []
   if (assets.length > 0) {
@@ -772,5 +883,6 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     nodes: nodeCount,
     assets: assets.length,
     historicalEvents: historicalEvents.length,
+    skills: skillCount,
   }
 }

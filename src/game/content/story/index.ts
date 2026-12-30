@@ -11,7 +11,7 @@ export const findStoryChapter = (code: string | undefined): StoryChapterData | u
 export const getStoryNode = (chapter: StoryChapterData, code: string): StoryNode | undefined =>
   chapter.nodes.find((n) => n.code === code)
 
-const CONDITION_KINDS = new Set(['variable', 'has_clue', 'relationship', 'chapter_completed'])
+const CONDITION_KINDS = new Set(['variable', 'has_clue', 'relationship', 'chapter_completed', 'has_skill'])
 const EFFECT_KINDS = new Set([
   'set_variable',
   'add_variable',
@@ -19,6 +19,8 @@ const EFFECT_KINDS = new Set([
   'change_relationship',
   'unlock_ending',
   'complete_chapter',
+  'unlock_skill',
+  'grant_resource',
 ])
 
 /**

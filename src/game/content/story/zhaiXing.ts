@@ -229,6 +229,7 @@ const nodes: StoryNode[] = [
         effects: [
           { kind: 'add_variable', subject: 'ruokui_trust', value: 1 },
           { kind: 'grant_clue', subject: 'clue-qingling-dan' },
+          { kind: 'grant_resource', subject: 'insight', value: 2 },
           { kind: 'change_relationship', subject: 'ruokui:trust', value: 1 },
         ],
       },
@@ -466,7 +467,10 @@ const nodes: StoryNode[] = [
     sceneId: 'scene-zhaixing-qinroom',
     text: '萧如玉没有说话。她看见琴身内侧，慢慢浮现出一道暗红色的纹路——半片枫叶，与李俊颖体内的印记一模一样。她的脸色瞬间苍白。',
     visual: { illustration: 'ill-qin-unveil', transition: 'dissolve' },
-    effects: [{ kind: 'grant_clue', subject: 'clue-guqin' }],
+    effects: [
+      { kind: 'grant_clue', subject: 'clue-guqin' },
+      { kind: 'grant_resource', subject: 'insight', value: 1 },
+    ],
     choices: [next('go', 'c3-zhaixing-words')],
   },
   {
@@ -998,7 +1002,11 @@ const nodes: StoryNode[] = [
     sceneId: 'scene-ruyi',
     text: '若葵转身走到柜台后，从最底层取出一只尘封已久的木盒。盒子打开，里面没有金银，也没有信件，只有一根断裂的琴弦。',
     visual: { illustration: 'ill-ruokui-string', transition: 'dissolve' },
-    effects: [{ kind: 'grant_clue', subject: 'clue-broken-string' }],
+    effects: [
+      { kind: 'grant_clue', subject: 'clue-broken-string' },
+      { kind: 'grant_resource', subject: 'insight', value: 2 },
+      { kind: 'unlock_skill', subject: 'ruokui_qin_echo' },
+    ],
     choices: [next('go', 'c3-ruyi-string')],
   },
   {
