@@ -13,9 +13,12 @@
     "server:migrate": "tsx server/scripts/migrate.ts",
     "server:rollback": "tsx server/scripts/rollback.ts",
     "server:seed": "tsx server/scripts/seed.ts",
-    "server:dev": "tsx server/src/index.ts"
+    "server:dev": "tsx server/src/index.ts",
+    "server:seed:dump": "tsx server/scripts/dumpSeedContent.ts build/seed-content.json",
+    "server:pglite:snapshot": "tsx server/scripts/makePgliteSnapshot.ts build/pglite-snapshot server/migrations"
   },
   "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "express": "^4.22.3",
     "pg": "^8.23.1",
     "react": "^18.3.1",
@@ -25,7 +28,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3",
     "@types/express": "^4.17.25",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.23.1",

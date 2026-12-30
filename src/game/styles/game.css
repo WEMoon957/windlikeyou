@@ -899,3 +899,14 @@
   border-color: rgba(185, 50, 38, 0.55);
   color: #f0d9d3;
 }
+
+/* 手机上把「键值对」改为上下堆叠，给长值（如游客 ID）完整宽度 */
+@media (max-width: 480px) {
+  .g-kv {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .g-kv dt {
+    margin-top: 8px;
+  }
+}

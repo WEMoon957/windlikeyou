@@ -4224,3 +4224,29 @@ a.history-person.has-portrait {
     animation: none;
   }
 }
+
+/* ---------------------------------------------------------------- *
+ * 滚动条主题化：默认浅色滚动条在深色页面与移动端上都十分突兀
+ * ---------------------------------------------------------------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(185, 50, 38, 0.4) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(185, 50, 38, 0.4);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(185, 50, 38, 0.6);
+}
