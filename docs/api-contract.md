@@ -271,6 +271,10 @@ interface HistoricalEventDetail extends HistoricalEventSummary {
 
 技能数值（伤害 / 治疗 / 冷却）直接取自 `listMySkills()`，即等级基础值 + 角色数值联动后的结果，因此升级技能会立刻反映到对决里。不带技能的对决行为与数值完全不变（`createBattleState` 的技能参数可选）。
 
+治疗只在扛下这一击之后生效——被击倒就是被击倒，技能不能把人拉起来。
+
+平衡护栏（`src/game/battle/__tests__/skills.test.ts`）：照预告克制的打法在默认 100 气血对决里，基础胜率约 0.79，1 级技能约 0.86，三个技能满级且角色数值拉满时接近上限但仍非必胜。剧情接入对决节点时，对手气血与回合上限应按当时玩家的技能强度设定。
+
 ### 9.5 新增错误码
 
 `SKILL_NOT_FOUND`（404，技能不存在或未发布）、`SKILL_NOT_OWNED`（409，尚未获得）、`SKILL_MAX_LEVEL`（409，已满级）、`INSUFFICIENT_RESOURCE`（409，资源不足）。

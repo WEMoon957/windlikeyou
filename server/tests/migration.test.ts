@@ -170,7 +170,10 @@ describe('迁移提交', () => {
         { skillId: 'test_locked', level: 9 },
         { skillId: 'not_exist', level: 1 },
       ],
-      resources: [{ code: 'insight', amount: 12 }],
+      resources: [
+        { code: 'insight', amount: 12 },
+        { code: 'not_a_resource', amount: 5 },
+      ],
     }
 
     const p = await preview(c, payload)
@@ -178,6 +181,8 @@ describe('迁移提交', () => {
     expect(p.body.accepted.skills).toEqual(['test_offense', 'test_locked'])
     expect(p.body.accepted.resources).toEqual(['insight'])
     expect(p.body.rejected).toContainEqual({ path: 'skills[2].skillId', reason: 'UNKNOWN_SKILL' })
+    // 只有已发布技能实际消耗的资源才能迁入
+    expect(p.body.rejected).toContainEqual({ path: 'resources[1].code', reason: 'UNKNOWN_RESOURCE' })
 
     const res = await commit(c, payload)
     expect(res.status).toBe(200)

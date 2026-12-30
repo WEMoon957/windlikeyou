@@ -6,6 +6,9 @@ import { battleReducer, canUseSkill, createBattleState } from '../machine'
 import type { BattleAction, BattleState } from '../machine'
 import { COUNTER, DEFAULT_RULES, resolveClash } from '../rules'
 import { toBattleSkill } from '../skills'
+import { skills as skillCatalog } from '../../content/skills'
+import { skillNumbers } from '../../engine/skills'
+import type { PlayerSkill } from '../../api/contract'
 import type { BasicMove, BattleConfig, BattleSkill, MoveId } from '../types'
 
 const config: BattleConfig = {
@@ -152,6 +155,76 @@ describe('带技能时的数值护栏', () => {
     expect(plain).toBeGreaterThan(0.6)
     expect(withSkills).toBeGreaterThanOrEqual(plain)
     expect(withSkills).toBeLessThan(0.95)
+  })
+
+  it('被击倒时治疗不生效：倒下就是倒下', () => {
+    const pill = skill({ base: 'guard', damage: 0, heal: 30 })
+    let seed = 1
+    let s = started([pill], seed)
+    while (resolveClash('guard', s.enemyMove, 0, 0).winner !== 'enemy' && seed < 60) {
+      seed += 1
+      s = started([pill], seed)
+    }
+    const plain = resolveClash('guard', s.enemyMove, 0, 0)
+    expect(plain.winner).toBe('enemy')
+    expect(plain.damageToPlayer).toBeGreaterThan(0)
+
+    // 气血只剩 5：这一击足以击倒，治疗不能把人拉起来
+    const low: BattleState = { ...s, player: { ...s.player, hp: Math.min(5, plain.damageToPlayer) } }
+    const chosen = run(low, { type: 'choose', move: 'guard', skillId: 'test_skill' })
+    const hit = run(chosen, { type: 'impact' })
+    expect(hit.player.hp).toBe(0)
+    const settled = run(hit, { type: 'settle' })
+    expect(settled.phase).toBe('lost')
+    expect(settled.ending).toBe('ko')
+  })
+
+  it('满级技能加高角色数值也不会把对决变成必胜', () => {
+    const maxed: BattleSkill[] = skillCatalog.map((s) => {
+      const numbers = skillNumbers(s, 3, { ruokui_trust: 6, resolve: 6 })
+      const player: PlayerSkill = {
+        skillId: s.id,
+        name: s.name,
+        description: s.description,
+        characterId: s.characterId,
+        kind: s.kind,
+        level: 3,
+        maxLevel: 3,
+        damage: numbers.damage,
+        heal: numbers.heal,
+        cooldown: numbers.cooldown,
+        nextCost: null,
+        canUpgrade: false,
+        unlockedAt: '2026-01-01T00:00:00.000Z',
+      }
+      return toBattleSkill(player)
+    })
+
+    const N = 800
+    let wins = 0
+    for (let seed = 1; seed <= N; seed += 1) {
+      let s = started(maxed, seed * 7919)
+      for (let guard = 0; guard < 40 && s.phase === 'choose'; guard += 1) {
+        const move: MoveId =
+          s.preview === 'ultimate'
+            ? 'guard'
+            : s.player.momentum >= DEFAULT_RULES.maxMomentum && s.preview !== 'guard'
+              ? 'ultimate'
+              : COUNTER[basic(s.preview)]
+        const usable = maxed.find((k) => canUseSkill(s, k.id) && k.base === move)
+        const action: BattleAction = usable
+          ? { type: 'choose', move: usable.base, skillId: usable.id }
+          : { type: 'choose', move }
+        s = run(s, action, { type: 'impact' }, { type: 'settle' })
+      }
+      if (s.phase === 'won') wins += 1
+    }
+    const rate = wins / N
+    // eslint-disable-next-line no-console
+    console.log(`满级技能胜率：${rate.toFixed(3)}`)
+    // 极端一角：三个技能满级 + 角色数值拉满。胜率会很高，但猜招仍然决定胜负，不能变成必胜
+    expect(rate).toBeGreaterThan(0.8)
+    expect(rate).toBeLessThan(0.995)
   })
 
   it('带技能也一定在回合上限内分出胜负，气血不会越界', () => {

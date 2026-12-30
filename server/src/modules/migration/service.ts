@@ -183,8 +183,8 @@ async function analyze(tx: Queryable, payload: MigrationPayload): Promise<Analys
   saves.sort((a, b) => a.slot - b.slot)
 
   // 技能：只接受已发布技能，等级按该技能最高等级封顶
-  const skillRows = await tx.query<{ id: string; code: string; max_level: number | null }>(
-    `SELECT s.id, s.code,
+  const skillRows = await tx.query<{ id: string; code: string; resource_code: string; max_level: number | null }>(
+    `SELECT s.id, s.code, s.resource_code,
             (SELECT max(l.level) FROM story_skill_levels l WHERE l.skill_id = s.id) AS max_level
      FROM story_skills s
      JOIN stories st ON st.id = s.story_id AND st.slug = $1
@@ -192,6 +192,8 @@ async function analyze(tx: Queryable, payload: MigrationPayload): Promise<Analys
     [STORY_SLUG],
   )
   const publishedSkills = new Map(skillRows.rows.map((r) => [r.code, r]))
+  // 资源白名单：只有已发布技能实际消耗的资源才能迁入
+  const knownResources = new Set(skillRows.rows.map((r) => r.resource_code))
   const skills: Analysis['skills'] = []
   payload.skills.forEach((item, index) => {
     const skill = publishedSkills.get(item.skillId)
@@ -203,7 +205,14 @@ async function analyze(tx: Queryable, payload: MigrationPayload): Promise<Analys
     if (!skills.some((s) => s.code === skill.code)) skills.push({ id: skill.id, code: skill.code, level })
   })
 
-  const resources = payload.resources.map((r) => ({ code: r.code, amount: r.amount }))
+  const resources: Analysis['resources'] = []
+  payload.resources.forEach((item, index) => {
+    if (!knownResources.has(item.code)) {
+      rejected.push({ path: `resources[${index}].code`, reason: 'UNKNOWN_RESOURCE' })
+      return
+    }
+    if (!resources.some((r) => r.code === item.code)) resources.push({ code: item.code, amount: item.amount })
+  })
 
   return {
     fingerprint,
