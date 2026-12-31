@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { chapters, findChapter, parseBlocks } from '../data/chapters'
 import { asset, assetSrcSet } from '../lib/asset'
 import { safeGetItem, safeSetItem } from '../lib/storage'
+import { readProgress, readingPercent } from '../lib/readingProgress'
+import { useReadingPosition } from '../lib/useReadingPosition'
 import NotFound from './NotFound'
 
 const FONT_SIZES = [16, 18, 20, 22, 24]
 const PREF_KEY = 'qf-rk:reader-pref'
-const PROGRESS_KEY = 'qf-rk:reader-progress:'
 
 interface Pref {
   size: number
   night: boolean
-}
-
-interface Progress {
-  ratio: number
-  y: number
 }
 
 function readPref(): Pref {
@@ -32,16 +28,6 @@ function readPref(): Pref {
     /* 忽略损坏的本地数据 */
   }
   return { size: 1, night: false }
-}
-
-function readProgress(id: string): Progress | null {
-  try {
-    const v = JSON.parse(safeGetItem(PROGRESS_KEY + id) || 'null')
-    if (v && typeof v.ratio === 'number') return { ratio: v.ratio, y: Number(v.y) || 0 }
-  } catch {
-    /* 忽略损坏的本地数据 */
-  }
-  return null
 }
 
 function RichText({ text }: { text: string }) {
@@ -59,6 +45,21 @@ function RichText({ text }: { text: string }) {
   )
 }
 
+// 滚动只更新工具栏进度，避免每帧重新拆分并渲染数百段正文。
+const ChapterText = memo(function ChapterText({ blocks }: { blocks: ReturnType<typeof parseBlocks> }) {
+  return blocks.map((b, i) =>
+    b.type === 'hr' ? (
+      <div className="reader-hr" key={i} aria-hidden="true">
+        <span>◆</span>
+      </div>
+    ) : (
+      <p key={i}>
+        <RichText text={b.text} />
+      </p>
+    ),
+  )
+})
+
 function StoryReader({ chapterId }: { chapterId?: string }) {
   const chapter = findChapter(chapterId) ?? chapters[0]
   const index = chapters.findIndex((c) => c.id === chapter.id)
@@ -73,65 +74,20 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
   )
 
   const [pref, setPref] = useState<Pref>(readPref)
-  const [progress, setProgress] = useState(0)
-  const [tocOpen, setTocOpen] = useState(false)
+  const fontSize = FONT_SIZES[pref.size] ?? FONT_SIZES[1]
+  const { panel, toolbar, progress, notice } = useReadingPosition(chapter.id, fontSize)
+  const toc = useRef<HTMLDialogElement>(null)
   const [tocRatios, setTocRatios] = useState<Record<string, number>>({})
-  const [toast, setToast] = useState('')
+
+  function openContents() {
+    setTocRatios(Object.fromEntries(chapters.map((c) => [c.id, readProgress(c.id)?.ratio ?? 0])))
+    toc.current?.showModal()
+  }
 
   useEffect(() => {
     // 存储不可用（隐私模式/配额满）时静默降级，不能让异常冒泡导致白屏
     safeSetItem(PREF_KEY, JSON.stringify(pref))
   }, [pref])
-
-  useEffect(() => {
-    let timer: number | undefined
-    const onScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight
-      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0
-      setProgress(ratio)
-      if (timer) window.clearTimeout(timer)
-      timer = window.setTimeout(() => {
-        safeSetItem(PROGRESS_KEY + chapter.id, JSON.stringify({ ratio, y: window.scrollY }))
-      }, 400)
-    }
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => {
-      window.removeEventListener('scroll', onScroll)
-      if (timer) window.clearTimeout(timer)
-    }
-  }, [chapter.id])
-
-  useEffect(() => {
-    const saved = readProgress(chapter.id)
-    const timer = window.setTimeout(() => {
-      if (saved && saved.ratio >= 0.02) {
-        const max = document.documentElement.scrollHeight - window.innerHeight
-        window.scrollTo(0, Math.round(saved.ratio * max))
-        setToast(`已恢复上次阅读进度（${Math.round(saved.ratio * 100)}%）`)
-      } else {
-        window.scrollTo(0, 0)
-      }
-    }, 350)
-    return () => window.clearTimeout(timer)
-  }, [chapter.id])
-
-  useEffect(() => {
-    if (!tocOpen) return
-    setTocRatios(
-      Object.fromEntries(
-        chapters.map((c) => [c.id, c.id === chapter.id ? progress : (readProgress(c.id)?.ratio ?? 0)]),
-      ),
-    )
-  }, [tocOpen, chapter.id, progress])
-
-  useEffect(() => {
-    if (!toast) return
-    const timer = window.setTimeout(() => setToast(''), 2600)
-    return () => window.clearTimeout(timer)
-  }, [toast])
-
-  const fontSize = FONT_SIZES[pref.size] ?? FONT_SIZES[1]
 
   return (
     <div className={`reader ${pref.night ? 'night' : 'paper'}`} style={{ '--reader-size': `${fontSize}px` } as CSSProperties}>
@@ -156,7 +112,7 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
         </div>
       </section>
 
-      <div className="reader-tools" role="toolbar" aria-label="阅读设置">
+      <div ref={toolbar} className="reader-tools" role="toolbar" aria-label="阅读设置">
         <div className="reader-progress" aria-hidden="true">
           <i style={{ width: `${progress * 100}%` }} />
         </div>
@@ -184,50 +140,57 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
         >
           {pref.night ? '夜间 · 开' : '夜间模式'}
         </button>
-        <button className={`tool-btn${tocOpen ? ' active' : ''}`} onClick={() => setTocOpen((v) => !v)}>
+        <button className="tool-btn" aria-haspopup="dialog" onClick={openContents}>
           目录
         </button>
-        <span className="reader-percent">{Math.round(progress * 100)}%</span>
+        <span className="reader-percent">{readingPercent(progress)}%</span>
       </div>
 
-      {tocOpen && (
-        <nav className="reader-toc" aria-label="章节导航">
+      <dialog ref={toc} className="reader-toc" aria-labelledby="reader-toc-title">
+        <header>
+          <h2 id="reader-toc-title">章节目录</h2>
+          <button className="tool-btn" aria-label="关闭目录" onClick={() => toc.current?.close()}>
+            关闭
+          </button>
+        </header>
+        <nav aria-label="章节导航">
           <ol>
             {chapters.map((c) => {
-              const ratio = c.id === chapter.id ? progress : (tocRatios[c.id] ?? 0)
+              const current = c.id === chapter.id
+              const ratio = current ? progress : (tocRatios[c.id] ?? 0)
               return (
-                <li key={c.id} className={c.id === chapter.id ? 'current' : undefined}>
-                  <Link to={`/story/${c.id}`} onClick={() => setTocOpen(false)}>
-                    {c.number}　{c.title}
+                <li key={c.id}>
+                  <Link
+                    to={`/story/${c.id}`}
+                    aria-current={current ? 'page' : undefined}
+                    onClick={() => toc.current?.close()}
+                  >
+                    <span>{c.number}　{c.title}</span>
+                    <em>{ratio === 1 ? '已读完' : ratio ? `已读 ${readingPercent(ratio)}%` : '未读'}</em>
+                    <i aria-hidden="true" style={{ width: `${ratio * 100}%` }} />
                   </Link>
-                  <em>{ratio > 0 ? `已读 ${Math.round(ratio * 100)}%` : '未读'}</em>
                 </li>
               )
             })}
-            <li className="upcoming">
-              <span>下一章</span>
-              <em>待续</em>
-            </li>
           </ol>
         </nav>
-      )}
+        <button
+          className="reader-restart"
+          onClick={() => {
+            toc.current?.close()
+            window.scrollTo({ top: 0, behavior: 'instant' })
+          }}
+        >
+          从本章开头重读
+        </button>
+      </dialog>
 
-      <article className="reader-panel">
+      <article ref={panel} className="reader-panel">
         <h2 className="reader-chapter">
           {chapter.number}　{chapter.title}
         </h2>
 
-        {blocks.map((b, i) =>
-          b.type === 'hr' ? (
-            <div className="reader-hr" key={i} aria-hidden="true">
-              <span>◆</span>
-            </div>
-          ) : (
-            <p key={i}>
-              <RichText text={b.text} />
-            </p>
-          ),
-        )}
+        <ChapterText blocks={blocks} />
 
         <div className="reader-end">
           <p className="reader-end-mark">本章完</p>
@@ -242,7 +205,7 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
           ) : (
             <span className="reader-nav-item disabled">上一章</span>
           )}
-          <button className="reader-nav-item" onClick={() => setTocOpen((v) => !v)}>
+          <button className="reader-nav-item" aria-haspopup="dialog" onClick={openContents}>
             目录
           </button>
           {next ? (
@@ -261,7 +224,7 @@ function StoryReader({ chapterId }: { chapterId?: string }) {
         </div>
       </article>
 
-      {toast && <p className="toast">{toast}</p>}
+      {notice && <p className="toast" role="status">{notice}</p>}
     </div>
   )
 }

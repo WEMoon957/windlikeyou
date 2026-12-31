@@ -1,6 +1,8 @@
+import { useLayoutEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { chapters } from '../data/chapters'
 import { asset, assetSrcSet } from '../lib/asset'
+import { readingPercent, readingSuggestion } from '../lib/readingProgress'
 
 const ENTRIES = [
   {
@@ -38,6 +40,12 @@ const ENTRIES = [
 ]
 
 export default function Hall() {
+  const [resume, setResume] = useState<ReturnType<typeof readingSuggestion>>(null)
+  // 上一页的阅读器卸载时才写入最后一次滚动。
+  useLayoutEffect(() => {
+    setResume(readingSuggestion())
+  }, [])
+
   return (
     <div className="page">
       <header className="page-head">
@@ -50,6 +58,20 @@ export default function Hall() {
           漫山遍野的枫叶红得似火，风过时，万千红叶纷纷扬扬，落在宫墙之上，落在青石阶前，也落在那座沉寂了十余年的听雨殿中。
         </p>
       </header>
+
+      {resume && (
+        <Link className="hall-resume" to={`/story/${resume.chapter.id}`}>
+          <span className="hall-bookmark" aria-hidden="true">◆</span>
+          <span>
+            <small>
+              {resume.next ? '下一章' : '上次读到'} · {resume.ratio === 1 ? '已读完' : resume.ratio ? `${readingPercent(resume.ratio)}%` : '未读'}
+            </small>
+            <strong>{resume.chapter.number}　{resume.chapter.title}</strong>
+          </span>
+          <span>{resume.ratio === 1 ? '回看章末' : '继续阅读'} →</span>
+          <i aria-hidden="true" style={{ width: `${resume.ratio * 100}%` }} />
+        </Link>
+      )}
 
       <section className="hub-grid">
         {ENTRIES.map((e) => (
