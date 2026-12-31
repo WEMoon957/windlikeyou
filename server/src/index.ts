@@ -10,6 +10,9 @@ import { createMailer } from './services/mailer'
  */
 async function main() {
   const config = loadConfig()
+  if (config.DATABASE_SSL === 'disable' && config.DATABASE_PRIVATE_NETWORK === '1') {
+    logger.warn({ msg: '数据库连接未加密：已按私有网络模式放行（DATABASE_PRIVATE_NETWORK=1）' })
+  }
   const db = createPgDatabase(config)
   const mailer = createMailer(config, logger)
 

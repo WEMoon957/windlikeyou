@@ -58,3 +58,13 @@
 - 火山引擎：[定价](https://www.volcengine.com/pricing?product=RDS+for+PostgreSQL&tab=2)、[计费项与价格](https://www.volcengine.com/docs/6438/79224)、[产品规格](https://docs.volcengine.com/docs/rds-for-pg/product-specifications?lang=zh)、[SSL](https://www.volcengine.com/docs/6438/1864762?lang=zh)、[EIP 计费](https://www.volcengine.com/docs/6402/75104?lang=zh)
 - 京东云：[价格](https://docs.jdcloud.com/cn/rds/postgresql-price)、[版本生命周期](https://docs.jdcloud.com/cn/rds/engine-versions-and-lifecycle)、[SSL](https://docs.jdcloud.com/cn/rds/postgresql-configure-ssl)
 - 海外：[Supabase 定价](https://supabase.com/pricing)、[Neon 计划](https://neon.com/docs/introduction/plans)、[Railway 定价](https://railway.com/pricing)、[Render 定价](https://render.com/pricing)、[Aiven 定价](https://aiven.io/pricing/postgresql)
+
+## 附：自建开源 PostgreSQL（当前选型，2026-12-31 起）
+
+本文件其余章节比较的是**托管服务**候选。**当前决定是不采购托管数据库，改为自建开源 PostgreSQL**：
+
+- 引擎不变（PostgreSQL），只把托管换成自建；换引擎（MySQL / SQLite）会重写数据层，不采纳。
+- 启动方式、连接串、传输加密开关、备份与升级步骤见 [deploy/postgres/README.md](../deploy/postgres/README.md)；
+  运维与实测记录见 [deploy/ops-runbook.md](../deploy/ops-runbook.md) §12。
+- 已在 PostgreSQL 16.16（容器）上实测通过：迁移 / 回滚 / 种子 / 生产启动 / 冒烟。
+- 仍需自担：备份与恢复演练、磁盘与连接数监控、大版本升级、以及（若要多实例）高可用方案。

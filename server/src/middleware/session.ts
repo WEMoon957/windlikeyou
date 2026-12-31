@@ -184,6 +184,15 @@ export function requireAuthor(req: Request, _res: Response, next: NextFunction) 
   next()
 }
 
+/** 管理后台守卫：只放行 admin 角色（涉及金额、兑换码等敏感操作） */
+export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (!req.auth) return next(new AppError('AUTH_REQUIRED', '请先登录管理员账号'))
+  if (req.auth.role !== 'admin') {
+    return next(new AppError('FORBIDDEN', '该操作需要管理员权限'))
+  }
+  next()
+}
+
 let lastPruneAt = 0
 
 /**

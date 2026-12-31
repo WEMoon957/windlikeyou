@@ -50,6 +50,8 @@ export interface ChapterSummary {
   coverAssetId?: string
   /** 服务端/本地引擎已求值：章节解锁条件是否满足 */
   unlocked?: boolean
+  /** 付费状态（HTTP 模式由服务端给出；本地模式仅演示模式下可能为 locked） */
+  access?: ChapterAccess
 }
 
 export interface SceneSummary {
@@ -370,6 +372,116 @@ export interface BindResult {
   message: string
 }
 
+/* ---------------- 商业化：商品 / 订单 / 权益 / 兑换码 ---------------- */
+
+export type ProductKind = 'chapter' | 'membership' | 'support'
+
+/** 商品（公开目录）：价格以服务端为准，前端只做展示 */
+export interface ProductSummary {
+  code: string
+  kind: ProductKind
+  title: string
+  description: string
+  priceCents: number
+  currency: string
+  /** kind=chapter：解锁的章节 id */
+  chapterId: string | null
+  /** kind=membership：会员天数 */
+  durationDays: number | null
+  status: ContentStatus
+  /** 仅沙盒 / 演示模式下可见的未发布商品 */
+  sandboxOnly: boolean
+}
+
+export interface CatalogResult {
+  /** 沙盒 / 演示模式：未发布商品也可购买，且开放模拟支付 */
+  sandbox: boolean
+  /** none：支付渠道尚未接入（下单会明确失败，兑换码仍可用） */
+  payment: 'none' | 'webhook'
+  products: ProductSummary[]
+}
+
+export interface Entitlements {
+  /** null 表示从未开通会员 */
+  membership: { active: boolean; expiresAt: string | null } | null
+  /** 已永久解锁的章节 id */
+  chapters: string[]
+  supporter: boolean
+}
+
+export interface OrderSummary {
+  id: string
+  productCode: string
+  productTitle: string
+  productKind: ProductKind
+  amountCents: number
+  currency: string
+  status: 'created' | 'paid' | 'expired' | 'cancelled'
+  provider: 'none' | 'sandbox' | 'webhook'
+  createdAt: string
+  expiresAt: string
+  paidAt: string | null
+}
+
+export interface CheckoutInfo {
+  /** sandbox：站内模拟支付；redirect：跳转收银台；manual：运营线下收款后回调 */
+  mode: 'sandbox' | 'redirect' | 'manual'
+  payUrl: string | null
+}
+
+export interface CreateOrderResult {
+  order: OrderSummary
+  checkout: CheckoutInfo
+}
+
+export interface MockPayResult {
+  order: OrderSummary
+  entitlements: Entitlements
+  /** 订单此前已支付（重复提交不会重复发放） */
+  alreadyPaid: boolean
+}
+
+export interface RedeemResult {
+  productCode: string
+  entitlements: Entitlements
+}
+
+/* ---------------- 留存：章节更新邮件提醒 ---------------- */
+
+export interface NotifyStatus {
+  /** 游客与本地模式不支持（没有邮箱 / 没有后端） */
+  supported: boolean
+  subscribed: boolean
+  subscribedAt: string | null
+  /** 脱敏邮箱 */
+  maskedEmail: string | null
+}
+
+/* ---------------- 留存：每日签到 ---------------- */
+
+export interface CheckinStatus {
+  /** 自然日（东八区） */
+  date: string
+  checkedToday: boolean
+  streak: number
+  nextReward: { code: string; amount: number }
+  lastCheckinDate: string | null
+}
+
+export interface CheckinResult extends CheckinStatus {
+  /** 本次是否真的发放了奖励；重复提交为 false */
+  granted: boolean
+  resources: SkillResource[]
+}
+
+/** 章节付费状态：没有章节商品即 free（向后兼容） */
+export interface ChapterAccess {
+  state: 'free' | 'granted' | 'locked'
+  productCode?: string
+  priceCents?: number
+  currency?: string
+}
+
 export type CharacterEntry = Character
 
 export type GameApiMode = 'local' | 'http'
@@ -436,6 +548,28 @@ export interface GameApi {
   getMigration(migrationId: string): Promise<MigrationStatus>
   /** 注销并清除当前主体数据；账号需传密码 */
   resetAll(password?: string): Promise<void>
+
+  /* ---- 商业化 ---- */
+  /** 商品目录（公开） */
+  listProducts(): Promise<CatalogResult>
+  /** 当前有效权益：会员、已解锁章节、支持者徽章 */
+  getEntitlements(): Promise<Entitlements>
+  listOrders(limit?: number): Promise<OrderSummary[]>
+  /** 下单：金额取服务端商品目录；未接入支付时抛 PAYMENT_UNAVAILABLE */
+  createOrder(productCode: string): Promise<CreateOrderResult>
+  /** 沙盒 / 演示模式的模拟支付 */
+  mockPayOrder(orderId: string): Promise<MockPayResult>
+  /** 兑换码：兑换成功即发放权益 */
+  redeem(code: string): Promise<RedeemResult>
+
+  /* ---- 留存 ---- */
+  /** 章节更新邮件提醒状态（仅账号支持） */
+  getNotify(): Promise<NotifyStatus>
+  subscribeNotify(): Promise<NotifyStatus>
+  unsubscribeNotify(): Promise<NotifyStatus>
+  getCheckin(): Promise<CheckinStatus>
+  /** 每日签到：同一自然日重复提交不重复发放 */
+  checkin(): Promise<CheckinResult>
 }
 
 /** HTTP 模式的端点映射（与 server/src/modules 一一对应） */
@@ -471,4 +605,16 @@ export const ENDPOINTS = {
   commitMigration: { method: 'POST', path: '/api/game/me/migration/commit' },
   getMigration: { method: 'GET', path: '/api/game/me/migration/{id}' },
   resetAll: { method: 'DELETE', path: '/api/game/me' },
+  listProducts: { method: 'GET', path: '/api/game/commerce/catalog' },
+  getEntitlements: { method: 'GET', path: '/api/game/me/entitlements' },
+  listOrders: { method: 'GET', path: '/api/game/me/orders' },
+  createOrder: { method: 'POST', path: '/api/game/me/orders' },
+  mockPayOrder: { method: 'POST', path: '/api/game/me/orders/{id}/mock-pay' },
+  redeem: { method: 'POST', path: '/api/game/me/redeem' },
+  getNotify: { method: 'GET', path: '/api/game/me/notify' },
+  subscribeNotify: { method: 'POST', path: '/api/game/me/notify/subscribe' },
+  unsubscribeNotify: { method: 'POST', path: '/api/game/me/notify/unsubscribe' },
+  getCheckin: { method: 'GET', path: '/api/game/me/checkin' },
+  checkin: { method: 'POST', path: '/api/game/me/checkin' },
+  telemetry: { method: 'POST', path: '/api/game/telemetry' },
 } as const

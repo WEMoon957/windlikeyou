@@ -20,7 +20,10 @@ export function createContentRouter(deps: AppDeps): Router {
   router.get(
     '/chapters',
     asyncRoute(async (req, res) => {
-      const chapters = await listChapters(deps.db, { userId: req.auth?.userId })
+      const chapters = await listChapters(deps.db, {
+        userId: req.auth?.userId,
+        sandbox: deps.config.COMMERCE_SANDBOX === '1',
+      })
       // unlocked 因人而异：带会话的响应不能进公共缓存
       if (req.auth) {
         noStore(res)

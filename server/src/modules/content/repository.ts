@@ -7,6 +7,14 @@ import type { ConditionRow, EngineState } from '../advance/engine'
 import { loadEngineState } from '../advance/service'
 
 /** 与前端 src/game/api/contract.ts 的 DTO 一一对应（id 即 code） */
+/** 章节付费状态：free 免费 / granted 已解锁 / locked 需解锁 */
+export interface ChapterAccessInfo {
+  state: 'free' | 'granted' | 'locked'
+  productCode?: string
+  priceCents?: number
+  currency?: string
+}
+
 export interface ChapterSummary {
   id: string
   number: string
@@ -23,6 +31,8 @@ export interface ChapterSummary {
   coverAssetId?: string
   /** 章节解锁条件是否满足（无玩家上下文时恒为 true） */
   unlocked: boolean
+  /** 付费状态：没有章节商品即免费（向后兼容） */
+  access: ChapterAccessInfo
 }
 
 export interface SceneSummary {
@@ -78,6 +88,8 @@ export interface PendingPlaceholder {
 export interface ListChaptersOptions {
   /** 会话用户；缺省（匿名）时 unlocked 恒为 true */
   userId?: string
+  /** 沙盒模式：未发布商品也参与付费状态判定 */
+  sandbox?: boolean
 }
 
 /** 只返回已发布、未软删除的内容；未审核内容在任何读取接口都不可见 */
@@ -127,21 +139,52 @@ export async function listChapters(db: Queryable, options: ListChaptersOptions =
     if (story.rows[0]) state = await loadEngineState(forUser(db, options.userId), db, story.rows[0].id)
   }
 
-  return rows.map((r) => ({
-    id: r.code,
-    number: r.number_label,
-    title: r.title,
-    sourceChapterId: r.source_chapter_id ?? '',
-    cover: r.cover,
-    coverAlt: r.cover_alt,
-    status: r.status,
-    version: r.version,
-    playable: r.playable,
-    note: r.note,
-    summary: r.summary,
-    ...(r.cover_asset_id ? { coverAssetId: r.cover_asset_id } : {}),
-    unlocked: state ? evaluateConditions(unlockConditions.get(r.id) ?? [], state) : true,
-  }))
+  // 付费状态：与推进 / 读节点同一套判定（章节商品 + 单章权益或有效会员）
+  const sandbox = options.sandbox === true
+  const productRows = await db.query<{ code: string; chapter_code: string; price_cents: number; currency: string }>(
+    `SELECT code, chapter_code, price_cents, currency FROM commerce_products
+     WHERE kind = 'chapter' AND (status = 'published' OR ($1::boolean AND status <> 'retired'))`,
+    [sandbox],
+  )
+  const productByChapter = new Map(productRows.rows.map((p) => [p.chapter_code, p]))
+  const entitled = new Set<string>()
+  let member = false
+  if (options.userId) {
+    const scope = forUser(db, options.userId)
+    const entitlementRows = await scope.query<{ kind: string; code: string }>(
+      `SELECT kind, code FROM player_entitlements
+       WHERE user_id = $1 AND (expires_at IS NULL OR expires_at > now())`,
+    )
+    for (const row of entitlementRows.rows) {
+      if (row.kind === 'membership') member = true
+      else if (row.kind === 'chapter') entitled.add(row.code)
+    }
+  }
+
+  return rows.map((r) => {
+    const product = productByChapter.get(r.code)
+    const access: ChapterAccessInfo = !product
+      ? { state: 'free' }
+      : member || entitled.has(r.code)
+        ? { state: 'granted', productCode: product.code, priceCents: product.price_cents, currency: product.currency }
+        : { state: 'locked', productCode: product.code, priceCents: product.price_cents, currency: product.currency }
+    return {
+      id: r.code,
+      number: r.number_label,
+      title: r.title,
+      sourceChapterId: r.source_chapter_id ?? '',
+      cover: r.cover,
+      coverAlt: r.cover_alt,
+      status: r.status,
+      version: r.version,
+      playable: r.playable,
+      note: r.note,
+      summary: r.summary,
+      ...(r.cover_asset_id ? { coverAssetId: r.cover_asset_id } : {}),
+      unlocked: state ? evaluateConditions(unlockConditions.get(r.id) ?? [], state) : true,
+      access,
+    }
+  })
 }
 
 export async function listScenes(db: Queryable): Promise<SceneSummary[]> {

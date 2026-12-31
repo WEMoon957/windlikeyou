@@ -212,7 +212,9 @@ export function createPlayersRouter(deps: AppDeps): Router {
       const auth = (req as AuthedRequest).auth
       const input = AdvanceSchema.parse(req.body)
       const key = requireIdempotencyKey(req)
-      const { replay, value } = await advance(deps.db, auth.userId, key, input)
+      const { replay, value } = await advance(deps.db, auth.userId, key, input, {
+        sandbox: deps.config.COMMERCE_SANDBOX === '1',
+      })
       res.setHeader('X-Idempotent-Replay', replay ? 'true' : 'false')
       res.json(value)
     }),
@@ -223,7 +225,9 @@ export function createPlayersRouter(deps: AppDeps): Router {
     asyncRoute(async (req, res) => {
       const auth = (req as AuthedRequest).auth
       const chapterId = z.string().min(1).max(64).parse(req.params.id)
-      res.json(await listNodes(deps.db, auth.userId, chapterId))
+      res.json(
+        await listNodes(deps.db, auth.userId, chapterId, { sandbox: deps.config.COMMERCE_SANDBOX === '1' }),
+      )
     }),
   )
 

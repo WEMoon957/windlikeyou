@@ -9,6 +9,7 @@ import type { EndingSummary } from '../content/repository'
 import { applyEffects, evaluateConditions, relationshipKey } from './engine'
 import type { ConditionRow, EffectRow, EngineEvent, EngineState, Scalar } from './engine'
 import { syncSkillVariables, unlockEligibleSkills } from '../skills/service'
+import { assertChapterAccess } from '../commerce/service'
 
 export interface AdvanceInput {
   chapterId: string
@@ -265,11 +266,18 @@ async function loadNodeView(tx: Queryable, nodeId: string, state: EngineState): 
   }
 }
 
+/** 付费章节门禁等外部开关：由路由从配置注入，服务层不直接读环境变量 */
+export interface AdvanceOptions {
+  /** 沙盒模式：未发布商品也参与门禁判定 */
+  sandbox?: boolean
+}
+
 async function runAdvance(
   tx: TxHandle,
   userId: string,
   idempotencyKey: string,
   input: AdvanceInput,
+  options: AdvanceOptions = {},
 ): Promise<AdvanceResult> {
   const scope = forUser(tx, userId)
 
@@ -315,6 +323,9 @@ async function runAdvance(
   if (!evaluateConditions(await loadChapterConditions(tx, chapter.id), engineState)) {
     throw new AppError('CHAPTER_LOCKED', '章节尚未解锁', { chapterId: input.chapterId })
   }
+
+  // 1.6 付费章节门禁：存在已发布章节商品且玩家未解锁（单章权益或有效会员）时拒绝推进
+  await assertChapterAccess(tx, userId, input.chapterId, options.sandbox === true)
 
   // 2. 节点必须属于该章节该版本
   const nodeRows = await tx.query<NodeRow>(`${NODE_SELECT} WHERE n.chapter_id = $1 AND n.version = $2 AND n.code = $3`, [
@@ -569,13 +580,14 @@ export async function advance(
   userId: string,
   idempotencyKey: string,
   input: AdvanceInput,
+  options: AdvanceOptions = {},
 ): Promise<{ replay: boolean; value: AdvanceResult }> {
   const { replay, value } = await withIdempotency(db, {
     userId,
     key: idempotencyKey,
     endpoint: 'POST /api/game/me/advance',
     request: input,
-    handler: (tx) => runAdvance(tx, userId, idempotencyKey, input),
+    handler: (tx) => runAdvance(tx, userId, idempotencyKey, input, options),
   })
   return { replay, value: replay ? { ...value, idempotent: true } : value }
 }
@@ -585,6 +597,7 @@ export async function listNodes(
   db: Database,
   userId: string,
   chapterCode: string,
+  options: AdvanceOptions = {},
 ): Promise<{ chapterId: string; version: number; nodes: NodeView[] }> {
   return db.withTransaction(async (tx) => {
     const scope = forUser(tx, userId)
@@ -614,6 +627,8 @@ export async function listNodes(
     if (!evaluateConditions(await loadChapterConditions(tx, chapter.id), state)) {
       throw new AppError('CHAPTER_LOCKED', '章节尚未解锁', { chapterId: chapterCode })
     }
+    // 与推进同一套付费门禁：读不到节点，就不可能绕过付费墙
+    await assertChapterAccess(tx, userId, chapterCode, options.sandbox === true)
     const nodes: NodeView[] = []
     for (const row of nodeRows.rows) nodes.push(await loadNodeView(tx, row.id, state))
 

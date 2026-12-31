@@ -1,0 +1,44 @@
+# 自建开源 PostgreSQL（不采购托管数据库）
+#
+# 用法：
+#   cd deploy/postgres
+#   cp env.example .env        # 填一个强密码
+#   docker compose up -d
+#   docker compose ps          # 等 healthy
+#
+# 然后在应用侧执行（只做一次，迁移与种子都不在部署期执行）：
+#   DATABASE_URL=postgresql://qiufeng:<密码>@127.0.0.1:5432/qiufeng npm run server:migrate
+#   DATABASE_URL=postgresql://qiufeng:<密码>@127.0.0.1:5432/qiufeng npm run server:seed
+#
+# 数据库与应用同机 / 同私有网络时，生产环境需要显式放行明文连接：
+#   DATABASE_SSL=disable  DATABASE_PRIVATE_NETWORK=1
+# 跨主机或跨公网时不要这样做：保持 DATABASE_SSL=require 并按 README 配好证书。
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-qiufeng}
+      POSTGRES_USER: ${POSTGRES_USER:-qiufeng}
+      # 未设置时直接启动失败，避免带着空密码上线
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?必须设置 POSTGRES_PASSWORD}
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # 需要传输加密时启用（证书准备见 README「传输加密」）
+      # - ./certs:/etc/postgresql/certs:ro
+    ports:
+      # 只绑定本机回环地址：数据库不对外网暴露
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-qiufeng} -d $${POSTGRES_DB:-qiufeng}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+
+volumes:
+  pgdata:

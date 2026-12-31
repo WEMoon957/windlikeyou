@@ -10,6 +10,8 @@ export type AuditAction =
   | 'role_change'
   | 'player_data'
   | 'migration_override'
+  | 'create_redeem_code'
+  | 'grant_entitlement'
 
 export interface AuditEntry {
   actorUserId: string

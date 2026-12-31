@@ -11,8 +11,17 @@ import { toBattleSkill } from '../battle/skills'
 import type { BattleSkill } from '../battle/types'
 import { findSkill, findSkillResource } from '../content/skills'
 import { VnStage } from '../components/vn/VnStage'
+import PaywallDialog from '../components/PaywallDialog'
 import { useGame } from '../GameContext'
+import { telemetry, TELEMETRY_EVENTS } from '../../lib/telemetry'
+import { attributionProps } from '../../lib/attribution'
+import type { ProductSummary } from '../api/contract'
 import '../styles/vn.css'
+
+/** 付费墙错误：HTTP 模式带错误码，本地模式只有文案 */
+const isPaywallError = (e: unknown): boolean =>
+  (typeof e === 'object' && e !== null && (e as { code?: string }).code === 'PAYWALL_REQUIRED') ||
+  (e instanceof Error && e.message.includes('需要解锁'))
 
 const KIND_TO_ACTION = { next: 'continue', choice: 'choice', interact: 'interact' } as const
 
@@ -66,6 +75,8 @@ export default function GameStoryPlayer() {
   const [chapterTitle, setChapterTitle] = useState('')
   /** 对决可用的技能：null 表示还没载入（载入完成前不挂载对决，避免中途重置战局） */
   const [battleSkills, setBattleSkills] = useState<BattleSkill[] | null>(null)
+  /** 付费墙：章节被门禁拦下时展示，替代一屏冷冰冰的错误 */
+  const [paywall, setPaywall] = useState<{ chapterId: string; product: ProductSummary | null } | null>(null)
   const clueTitles = useRef(new Map<string, string>())
   /** 已发布结局清单：结局卡片按节点自带的结局 id 还原（重玩时服务端不再下发 ending 事件） */
   const endingsRef = useRef<EndingSummary[]>([])
@@ -87,6 +98,21 @@ export default function GameStoryPlayer() {
       for (const id of timers) window.clearTimeout(id)
       timers.length = 0
     }
+  }, [])
+
+  /** 拉取该章节对应的商品，用于付费墙展示价格；拿不到就只展示说明 */
+  const showPaywall = useCallback(async (id: string) => {
+    const seq = loadSeq.current
+    let product: ProductSummary | null = null
+    try {
+      const catalog = await gameApi.listProducts()
+      product = catalog.products.find((p) => p.kind === 'chapter' && p.chapterId === id) ?? null
+    } catch {
+      product = null
+    }
+    // 切换章节后，迟到的商品查询结果不能盖到新章节上
+    if (seq !== loadSeq.current) return
+    setPaywall({ chapterId: id, product })
   }, [])
 
   const load = useCallback(
@@ -128,16 +154,26 @@ export default function GameStoryPlayer() {
           }
         }
         setData(nodes)
+        setPaywall(null)
         setCurrentId(startId)
+        telemetry.track(
+          TELEMETRY_EVENTS.chapterStart,
+          { mode: gameApi.mode, ...attributionProps() },
+          nodes.chapterId,
+        )
         // 续玩直接落在结局节点时没有推进事件，结局卡片按节点自带的结局 id 还原
         setEnding(resolveEnding(nodes.nodes.find((n) => n.id === startId)))
         setToasts([])
       } catch (e) {
         if (seq !== loadSeq.current) return
+        if (isPaywallError(e)) {
+          void showPaywall(chapterId)
+          return
+        }
         setError(e instanceof Error ? e.message : '章节载入失败')
       }
     },
-    [chapterId],
+    [chapterId, showPaywall],
   )
 
   useEffect(() => {
@@ -216,6 +252,14 @@ export default function GameStoryPlayer() {
         setCurrentId(result.node.id)
         // 结局已解锁过（例如重玩）时服务端不再下发 ending，按节点自带的结局 id 兜底
         setEnding(result.ending ?? resolveEnding(result.node))
+        if (result.chapterCompleted) {
+          telemetry.track(TELEMETRY_EVENTS.chapterComplete, { mode: gameApi.mode }, result.state.chapterId)
+        }
+        for (const event of result.events) {
+          if (event.type === 'ending_unlocked') {
+            telemetry.track(TELEMETRY_EVENTS.endingUnlocked, { endingId: event.endingId }, result.state.chapterId)
+          }
+        }
 
         // 线索、技能解锁与资源获得都给出提示：技能与资源是玩家推进的直接反馈
         const items = [
@@ -248,13 +292,18 @@ export default function GameStoryPlayer() {
         void refresh()
         return true
       } catch (e) {
+        if (isPaywallError(e)) {
+          setError(null)
+          void showPaywall(data.chapterId)
+          return false
+        }
         setError(e instanceof Error ? e.message : '推进失败')
         return false
       } finally {
         setBusy(false)
       }
     },
-    [busy, currentId, data, refresh],
+    [busy, currentId, data, refresh, showPaywall],
   )
 
   /** 对决结束：提交胜负对应的选项；失败时返回 false，结算页只重试提交 */
@@ -266,6 +315,19 @@ export default function GameStoryPlayer() {
     },
     [battle, current, onAction],
   )
+
+  if (paywall) {
+    // 付费墙自带说明与操作按钮，底层不再重复渲染文案，避免与弹窗叠字
+    return (
+      <div className="vn-root vn-message">
+        <PaywallDialog
+          chapterId={paywall.chapterId}
+          product={paywall.product}
+          onClose={() => navigate('/game/story')}
+        />
+      </div>
+    )
+  }
 
   if (error && !data) {
     return (

@@ -1,6 +1,7 @@
 import { chapters as novelChapters, parseBlocks } from '../../data/chapters'
 import { findStoryChapter, storyChapters } from './story'
 import { skills, skillResources } from './skills'
+import { products } from './products'
 import type { ChapterSummary, ClueSummary, EndingSummary, PendingPlaceholder, RelationshipState, SceneSummary } from '../api/contract'
 
 const firstParagraph = (source: string) => {
@@ -364,3 +365,6 @@ export const skillCatalog = skills
 
 /** 升级资源目录：查证剧情所得的心得 */
 export const skillResourceCatalog = skillResources
+
+/** 商品目录：本地模式直接读取，服务端种子也从这里加载 */
+export const productCatalog = products

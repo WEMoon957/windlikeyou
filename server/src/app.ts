@@ -16,6 +16,11 @@ import { createContentRouter } from './modules/content/routes'
 import { createHistoryRouter } from './modules/history/routes'
 import { createMigrationRouter } from './modules/migration/routes'
 import { createPlayersRouter } from './modules/players/routes'
+import { createCommerceRouter } from './modules/commerce/routes'
+import { createPaymentWebhookHandler } from './modules/commerce/webhook'
+import { createCheckinRouter } from './modules/checkin/routes'
+import { createTelemetryRouter } from './modules/telemetry/routes'
+import { createNotifyRouter } from './modules/notify/routes'
 import { asyncRoute } from './utils/http'
 import type { Mail } from './services/mailer'
 
@@ -33,6 +38,17 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
 
   app.use(requestContext(logger))
   app.use(cors(config))
+
+  // 支付回调：必须挂在 express.json / originGuard / rejectIdentityFields 之前。
+  // 签名针对原始字节串计算（先解析再序列化会破坏签名），且回调来自支付服务方而非浏览器同源。
+  const webhookLimit = createRateLimiter(config, { windowMs: MINUTE, max: 120, key: ipKeyFactory(config) })
+  app.post(
+    '/api/game/payments/webhook',
+    webhookLimit,
+    express.raw({ type: '*/*', limit: '256kb' }),
+    createPaymentWebhookHandler(deps),
+  )
+
   app.use(express.json({ limit: '512kb' }))
   app.use(originGuard(config))
   app.use(createSessionResolver(db, config))
@@ -72,6 +88,12 @@ export function createApp(deps: AppDeps, options: CreateAppOptions = {}): Expres
   const userReadLimit = createRateLimiter(config, { windowMs: MINUTE, max: 120, key: userKeyFactory(config) })
 
   game.use(createAuthRouter(deps))
+  // 商业化 / 签到 / 埋点必须排在玩家路由之前：玩家路由对 /api/game 下所有路径要求会话，
+  // 排在它后面的公开接口（商品目录、埋点上报）会被误判为未登录。
+  game.use(createCommerceRouter(deps))
+  game.use(createCheckinRouter(deps))
+  game.use(createTelemetryRouter(deps))
+  game.use(createNotifyRouter(deps))
   game.use(contentLimit, userReadLimit, createContentRouter(deps))
   game.use('/history', contentLimit, userReadLimit, createHistoryRouter(deps))
   // 作者后台：角色守卫在各自 router 内（未登录 401、角色不符 403）

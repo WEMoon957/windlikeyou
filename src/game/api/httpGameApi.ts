@@ -4,7 +4,16 @@ import type { TokenStore } from './tokenStore'
 import type {
   AdvanceInput,
   AdvanceResult,
+  CatalogResult,
   ChapterNodes,
+  CheckinResult,
+  CheckinStatus,
+  CreateOrderResult,
+  Entitlements,
+  MockPayResult,
+  NotifyStatus,
+  OrderSummary,
+  RedeemResult,
   CharacterEntry,
   ChapterSummary,
   ClueSummary,
@@ -251,5 +260,37 @@ export function createHttpGameApi(options: HttpGameApiOptions = {}): GameApi {
     async resetAll(password) {
       await request('DELETE', '/api/game/me', { body: password ? { password } : {} })
     },
+
+    /* ---- 商业化 ---- */
+    listProducts: () => request<CatalogResult>('GET', '/api/game/commerce/catalog'),
+
+    getEntitlements: () => request<Entitlements>('GET', '/api/game/me/entitlements'),
+
+    async listOrders(limit = 20) {
+      const { orders } = await request<{ orders: OrderSummary[] }>('GET', `/api/game/me/orders?limit=${limit}`)
+      return orders
+    },
+
+    createOrder: (productCode: string) =>
+      request<CreateOrderResult>('POST', '/api/game/me/orders', { key: newKey(), body: { productCode } }),
+
+    mockPayOrder: (orderId: string) =>
+      request<MockPayResult>('POST', `/api/game/me/orders/${encodeURIComponent(orderId)}/mock-pay`, {
+        key: newKey(),
+        body: {},
+      }),
+
+    redeem: (code: string) => request<RedeemResult>('POST', '/api/game/me/redeem', { key: newKey(), body: { code } }),
+
+    /* ---- 留存 ---- */
+    getNotify: () => request<NotifyStatus>('GET', '/api/game/me/notify'),
+
+    subscribeNotify: () => request<NotifyStatus>('POST', '/api/game/me/notify/subscribe', { body: {} }),
+
+    unsubscribeNotify: () => request<NotifyStatus>('POST', '/api/game/me/notify/unsubscribe', { body: {} }),
+
+    getCheckin: () => request<CheckinStatus>('GET', '/api/game/me/checkin'),
+
+    checkin: () => request<CheckinResult>('POST', '/api/game/me/checkin', { key: newKey(), body: {} }),
   }
 }

@@ -1,14 +1,16 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import { gameApi } from '../api'
+import { ensureSession, gameApi } from '../api'
 import type {
   LocalMigrationPayload,
+  NotifyStatus,
   MigrationPreview,
   MigrationSelection,
   MigrationSelectionAction,
   SaveSlot,
 } from '../api/contract'
 import { collectLocalMigrationPayload } from '../api/localMigration'
+import { backupFileName, exportLocalBackup, importLocalBackup, parseLocalBackup } from '../api/localBackup'
 import { SAVE_SLOTS } from '../api/localGameApi'
 import { browserStore } from '../api/storage'
 import { GameError, GameLoading } from '../components/AsyncState'
@@ -49,6 +51,66 @@ export default function GameProgress() {
   const [preview, setPreview] = useState<MigrationPreview | null>(null)
   const [selections, setSelections] = useState<Record<number, MigrationSelectionAction>>({})
   const [migrationDone, setMigrationDone] = useState('')
+  const backupInput = useRef<HTMLInputElement | null>(null)
+
+  /** 导出本机游戏数据为 JSON 文件（单机备份） */
+  const exportBackup = () => {
+    void run(async () => {
+      const backup = exportLocalBackup(browserStore())
+      if (!backup) return '本机没有可导出的游戏数据'
+      const name = backupFileName()
+      const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }))
+      const link = document.createElement('a')
+      link.href = url
+      link.download = name
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      return `已导出存档文件：${name}`
+    })
+  }
+
+  /** 从备份文件整体恢复本机游戏数据；不合法时说明原因，不写任何数据 */
+  const importBackup = (file: File) => {
+    void run(async () => {
+      const parsed = parseLocalBackup(await file.text())
+      if (!parsed.ok) throw new Error(`导入失败：${parsed.reason}`)
+      if (!window.confirm('导入会覆盖本机当前的游戏进度与存档，确定继续？')) return '已取消导入'
+      const result = importLocalBackup(browserStore(), parsed.backup)
+      window.setTimeout(() => window.location.reload(), 800)
+      return `已导入 ${result.written} 项数据${result.removed > 0 ? `，清理 ${result.removed} 项旧数据` : ''}，正在重新载入…`
+    })
+  }
+  // 章节更新邮件提醒：只有云端模式的账号能订阅
+  const [notify, setNotify] = useState<NotifyStatus | null>(null)
+
+  useEffect(() => {
+    if (mode !== 'http' || !session?.account) {
+      setNotify(null)
+      return
+    }
+    let cancelled = false
+    void gameApi
+      .getNotify()
+      .then((status) => {
+        if (!cancelled) setNotify(status)
+      })
+      .catch(() => {
+        if (!cancelled) setNotify(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [mode, session?.account?.accountId])
+
+  const toggleNotify = (next: boolean) => {
+    void run(async () => {
+      const status = next ? await gameApi.subscribeNotify() : await gameApi.unsubscribeNotify()
+      setNotify(status)
+      return next ? '已订阅章节更新提醒' : '已取消章节更新提醒'
+    })
+  }
 
   const {
     data: savesData,
@@ -57,6 +119,7 @@ export default function GameProgress() {
     reload,
   } = useAsyncResource<{ saves: SaveSlot[]; clueTotal: number }>(
     useCallback(async () => {
+      await ensureSession()
       const [saves, clues] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
       return { saves, clueTotal: clues.length }
     }, []),
@@ -262,6 +325,18 @@ export default function GameProgress() {
                 退出登录
               </button>
               <p className="g-note">退出后会签发新的游客会话；账号数据保留，可再次登录。</p>
+              {notify?.supported ? (
+                <>
+                  <dl className="g-kv">
+                    <dt>更新提醒</dt>
+                    <dd>{notify.subscribed ? `已订阅（${notify.maskedEmail ?? '当前账号'}）` : '未订阅'}</dd>
+                  </dl>
+                  <button className="g-btn" onClick={() => toggleNotify(!notify.subscribed)} disabled={busy}>
+                    {notify.subscribed ? '取消章节更新提醒' : '订阅章节更新提醒'}
+                  </button>
+                  <p className="g-note">新章节上线时发一封邮件提醒，随时可退订。</p>
+                </>
+              ) : null}
             </>
           ) : (
             <>
@@ -522,6 +597,30 @@ export default function GameProgress() {
             ? '只清理当前主体的云端游戏数据；如意坊信件与阅读进度不受影响。'
             : '只清理游戏数据，不影响如意坊信件与阅读进度。'}
         </p>
+
+        <p className="g-note">
+          <b>存档备份</b>：单机模式没有云端存档，换设备或清理浏览器数据前请先导出备份文件。
+        </p>
+        <div className="g-item-actions">
+          <button className="g-btn" onClick={exportBackup} disabled={busy}>
+            导出存档文件
+          </button>
+          <button className="g-btn" onClick={() => backupInput.current?.click()} disabled={busy}>
+            导入存档文件
+          </button>
+        </div>
+        <input
+          ref={backupInput}
+          type="file"
+          accept="application/json,.json"
+          style={{ display: 'none' }}
+          onChange={(e) => {
+            const file = e.target.files?.[0]
+            e.target.value = ''
+            if (file) importBackup(file)
+          }}
+        />
+        <p className="g-note">导入会整体替换本机的游戏进度与存档（不影响如意坊信件与阅读进度），导入后页面会自动重新载入。</p>
       </div>
 
       {toast && <p className="g-toast">{toast}</p>}

@@ -30,6 +30,7 @@ const GameClues = lazyWithRetry(() => import('./game/pages/GameClues'))
 const GameEndings = lazyWithRetry(() => import('./game/pages/GameEndings'))
 const GameProgress = lazyWithRetry(() => import('./game/pages/GameProgress'))
 const GameBattlePreview = lazyWithRetry(() => import('./game/pages/GameBattlePreview'))
+const GameMembership = lazyWithRetry(() => import('./game/pages/GameMembership'))
 
 export default function App() {
   return (
@@ -68,6 +69,7 @@ export default function App() {
             <Route path="endings" element={<GameEndings />} />
             <Route path="progress" element={<GameProgress />} />
             <Route path="battle-preview" element={<GameBattlePreview />} />
+            <Route path="membership" element={<GameMembership />} />
           </Route>
           <Route path="*" element={<NotFound />} />
         </Route>

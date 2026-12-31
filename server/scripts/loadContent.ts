@@ -1,12 +1,12 @@
 /**
- * 读取前端硬编码内容（catalog、characters、剧情章节、资产清单）。
+ * 读取前端硬编码内容（catalog、characters、剧情章节、资产清单、商品目录）。
  * 通过 Vite 的 SSR 加载器读取同一份 TS 模块，保证与前端逐条一致；
  * 服务端代码不静态 import 前端模块（?raw 等导入只有 Vite 能解析）。
  */
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { SeedAsset, SeedContent, SeedHistoricalEvent, SeedStoryChapter } from '../src/database/seedContent'
+import type { SeedAsset, SeedContent, SeedStoryChapter } from '../src/database/seedContent'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -35,6 +35,7 @@ export async function loadFrontendContent(): Promise<SeedContent> {
     const characters = (await vite.ssrLoadModule('/src/data/characters.ts')) as { characters: unknown[] }
     const story = (await vite.ssrLoadModule('/src/game/content/story/index.ts')) as { storyChapters?: unknown[] }
     const history = (await vite.ssrLoadModule('/src/data/historicalEvents.ts')) as { historicalEvents?: unknown[] }
+    const commerce = (await vite.ssrLoadModule('/src/game/content/products.ts')) as { products?: unknown[] }
     return {
       chapters: catalog.gameChapters as SeedContent['chapters'],
       scenes: catalog.scenes as SeedContent['scenes'],
@@ -45,7 +46,8 @@ export async function loadFrontendContent(): Promise<SeedContent> {
       pendingPlaceholders: catalog.pendingPlaceholders as SeedContent['pendingPlaceholders'],
       storyChapters: (story.storyChapters ?? []) as SeedStoryChapter[],
       assets: await loadManifest(),
-      historicalEvents: (history.historicalEvents ?? []) as SeedHistoricalEvent[],
+      historicalEvents: (history.historicalEvents ?? []) as SeedContent['historicalEvents'],
+      products: (commerce.products ?? []) as SeedContent['products'],
     }
   } finally {
     await vite.close()

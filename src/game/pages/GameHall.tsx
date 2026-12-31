@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { asset } from '../../lib/asset'
-import { gameApi } from '../api'
+import { ensureSession, gameApi } from '../api'
 import { SAVE_SLOTS } from '../api/localGameApi'
 import type { SaveSlot } from '../api/contract'
 import { GameError, GameLoading } from '../components/AsyncState'
@@ -52,6 +52,13 @@ const CARDS = [
     img: 'images/characters/li-junying.webp',
     alt: '李俊颖立绘',
   },
+  {
+    to: '/game/membership',
+    title: '会员与解锁',
+    desc: '每日签到、章节解锁与支持创作。',
+    img: 'images/scenes/tingyu-palace.webp',
+    alt: '听雨殿场景',
+  },
 ]
 
 export default function GameHall() {
@@ -65,6 +72,7 @@ export default function GameHall() {
     reload,
   } = useAsyncResource<{ saves: SaveSlot[]; clueTotal: number }>(
     useCallback(async () => {
+      await ensureSession()
       const [saves, clues] = await Promise.all([gameApi.listSaves(), gameApi.listClues()])
       return { saves, clueTotal: clues.length }
     }, []),

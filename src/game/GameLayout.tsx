@@ -16,6 +16,7 @@ const TABS = [
   { to: '/game/clues', label: '线索档案', end: false },
   { to: '/game/endings', label: '结局收藏', end: false },
   { to: '/game/progress', label: '我的进度', end: false },
+  { to: '/game/membership', label: '会员与解锁', end: false },
 ]
 
 export default function GameLayout() {

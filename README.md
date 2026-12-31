@@ -160,7 +160,7 @@ npm test           # 全量测试（前端 + 服务端）
 npm run build      # 类型检查 + 生产构建
 ```
 
-服务端（需要 PostgreSQL 14+；测试用 PGlite，无需外部数据库）：
+服务端（需要 PostgreSQL 14+；测试用 PGlite，无需外部数据库；本机自建一个开源 PostgreSQL 见 [deploy/postgres/README.md](deploy/postgres/README.md)）：
 
 ```bash
 npm run server:migrate   # 建表（可重复执行）
@@ -195,7 +195,7 @@ public/
     events/          节日活动配图（一节日一图）
   game-assets/      剧情资产：背景 / 立绘 / 插画 / 道具 / 线索 / 封面 / 结局（SVG + AI 位图 webp）
 deploy/             FunctionWeb 构建与运维脚本
-docs/               API 契约、美术规范、数据库选型
+docs/               API 契约、美术规范、数据库选型、商业化方案
 ```
 
 ## 两种运行模式
@@ -272,7 +272,7 @@ docs/               API 契约、美术规范、数据库选型
 - **数据驱动**：八个门类（皇室大事 / 国家大事 / 人物纪事 / 庆典仪式 / 战争与和平 / 外交事件 / 文化事件 / 世界纪事）与事件级别定义在 `src/history/catalog.ts`，数据库不设分类枚举约束，新增门类只需加一项。
 - **首条事件初始化**：`npm run server:seed` 按 `id` 幂等 upsert `milinna-palace-move`；重复执行不会产生重复行，也不改动 `created_at`。
 - **卷首插画**：每条事件一张图，`image` 写站内相对路径、`imageAlt` 必填、`imageCaption` 可选。详情页作卷首图，时间轴作缩略图，今日大事件作头图，三处共用同一张；无图条目三处都不显示。画面与正文遵守同一条规矩——未载设定不画成定论，需要说明的写进题注。页面装饰（角花、时间轴节点、空状态卷轴）是 `src/history/HistoryArt.tsx` 里内联的手写 SVG，不占静态文件名额。
-- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移；当前最新为 `0007_email_notify_purpose.sql`（邮箱通知冷却占位），其后依次是 `0006_clue_image_assets.sql`（线索配图列）、`0005_p0_integrity_fixes.sql`（迁移幂等键按用户隔离、移除审计外键）、`0004_historical_event_media.sql`（卷首插画三列）与 `0003_historical_events.sql`（`historical_events` 表）。回滚 0007/0006/0005 只恢复约束、不删业务数据；回滚 0003 会删除 `historical_events` 表，执行前请先备份。
+- **迁移回滚**：`npm run server:rollback` 只允许回滚最新一个已应用迁移；当前最新为 `0009_commerce.sql`（商业化 / 签到 / 埋点表），之前依次是 `0008_skills.sql`（技能相关表）、`0007_email_notify_purpose.sql`（邮箱通知冷却占位）、`0006_clue_image_assets.sql`（线索配图列）、`0005_p0_integrity_fixes.sql`（迁移幂等键按用户隔离、移除审计外键）、`0004_historical_event_media.sql`（卷首插画三列）与 `0003_historical_events.sql`（`historical_events` 表）。回滚 0009 会删除商业化 / 签到 / 埋点全部表（含 `player_entitlement_grants`），回滚 0008 会删除技能相关表并清理技能条件 / 效果；回滚 0007/0006/0005 只恢复约束、不删业务数据；回滚 0003 会删除 `historical_events` 表。执行前请先备份。
 
 ## 数据一致性约定
 
@@ -303,8 +303,32 @@ npm test           # 全量
 npm run test:server   # 仅服务端
 ```
 
-服务端测试跑在真实的 Express 应用与 PGlite（进程内 PostgreSQL）上：
-约束、外键、唯一索引、事务回滚都按生产语义验证，不使用 mock 数据库。
+部署与上架工具（均已实现，尚未在生产执行）：
+
+```bash
+npm run server:smoke -- [baseUrl] [--json]          # 部署后冒烟：11 项检查，失败即非零退出
+npm run server:preflight -- <章节 code> [--json]     # 付费章节上架前置校验（只读）
+```
+
+冒烟可用 `SMOKE_EXPECT_API_MODE=http|local` 强校验前端构建模式（构建期会写入 `<meta name="qf-api-mode">`），
+避免「忘记设 `VITE_GAME_API_MODE=http` 导致站点静默退回 local 模式」。
+
+## 商业化与数据（底座已实现，未开启）
+
+安卓端**单机游玩**见 [docs/android.md](docs/android.md)：离线能力已实测、单机存档可导出/导入为文件；工程配置 `capacitor.config.ts`，脚本 `android:build` / `android:sync` / `android:apk`（本机暂未安装安卓工具链，未打包；更新机制暂缓）。
+
+商业化、留存与数据的方案、指标口径与分阶段路线见 [docs/commercialization.md](docs/commercialization.md)；
+接口契约见 [docs/api-contract.md](docs/api-contract.md) §10–§11，支付 / 沙盒 / 埋点 / 上线工具的运维步骤见 [deploy/ops-runbook.md](deploy/ops-runbook.md) §10–§11。
+
+本轮新增（阶段 1–4 中不需要外部授权的部分）：部署冒烟与前端模式标记、付费章节上架前置校验、
+章节更新邮件提醒（账号订阅 + 管理员群发）、留存队列与会员指标、渠道归因（utm 首次触点）与结局分享。
+仍然**没有**部署后端、没有采购数据库与邮件、没有接入支付、没有上架任何付费章节。
+
+一句话现状：商品 / 订单 / 权益 / 兑换码 / 每日签到 / 埋点与指标看板的代码与测试已就绪
+（`server/migrations/0009_commerce.sql`、`server/src/modules/{commerce,checkin,telemetry}`、
+`src/game/pages/GameMembership.tsx`、`src/lib/telemetry.ts`），
+但**没有上架任何付费章节或会员、没有接入支付渠道**（默认 `PAYMENT_PROVIDER=none`），线上仍是 local 模式；
+本地模式只在设 `VITE_COMMERCE_DEMO=1` 时提供带标注的演示模拟支付，**永远不提供真实支付与兑换码**。
 
 ## 背景音乐（游戏区）
 
@@ -331,4 +355,5 @@ npm run test:server   # 仅服务端
   经产品负责人确认放宽「古琴主导」要求后采用。曲目偏短，长时间播放会略显重复；如需更长或古琴音色的版本，替换同名文件即可，无需改代码。
 - 仓库已接入六章小说正文（阅读页与互动游戏进度独立）；第四至第六章接入尚未部署到线上。人物志与秘闻保持现状。
 - 真实后端（会话 / 存档 / 推进 / 作者后台 / 资产）已实现并通过测试，**尚未部署到线上**。
-- 托管 PostgreSQL 与邮件服务**尚未采购**，选型调研见 [docs/db-vendor-comparison.md](docs/db-vendor-comparison.md)。
+- 数据库改为**自建开源 PostgreSQL**（不采购托管服务）：启动、连接、备份与升级见 [deploy/postgres/README.md](deploy/postgres/README.md)；邮件服务**尚未采购**。原托管选型调研见 [docs/db-vendor-comparison.md](docs/db-vendor-comparison.md)。
+- 商业化与数据底座已实现（迁移 `0009_commerce.sql`：商品 / 订单 / 权益 / 发放流水 / 兑换码 / 签到 / 更新提醒 / 埋点；服务端 `commerce` / `checkin` / `notify` / `telemetry` 模块；前端「会员与解锁」页与付费墙），**尚未开启**：会员与章节商品仍是 `draft`，支付渠道未接入（`PAYMENT_PROVIDER=none`），线上仍为 local 模式。方案与阶段见 [docs/commercialization.md](docs/commercialization.md)。

@@ -1,9 +1,11 @@
-import { useCallback } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { asset } from '../../lib/asset'
+import { telemetry, TELEMETRY_EVENTS } from '../../lib/telemetry'
 import { gameApi } from '../api'
 import { resolveAssetAlt, resolveAssetUrl } from '../assets/registry'
 import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
+import { formatPrice } from '../content/products'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import { gameModeCopy } from '../modeCopy'
 
@@ -18,6 +20,20 @@ export default function GameStory() {
     fallbackError: '章节列表载入失败',
   })
   const items = data ?? []
+  const impressed = useRef(new Set<string>())
+
+  // 付费墙曝光：列表里出现「需解锁」的章节就算一次曝光，每个章节只报一次
+  useEffect(() => {
+    for (const c of items) {
+      if (c.access?.state !== 'locked' || impressed.current.has(c.id)) continue
+      impressed.current.add(c.id)
+      telemetry.track(
+        TELEMETRY_EVENTS.paywallImpression,
+        { productCode: c.access.productCode ?? 'unknown', surface: 'chapter_list' },
+        c.id,
+      )
+    }
+  }, [items])
 
   return (
     <section>
@@ -38,6 +54,8 @@ export default function GameStory() {
             const coverUrl = resolveAssetUrl(c.coverAssetId) ?? asset(c.cover)
             const coverAlt = c.coverAssetId ? resolveAssetAlt(c.coverAssetId, c.coverAlt) : c.coverAlt
             const locked = c.unlocked === false
+            const access = c.access
+            const paywalled = access?.state === 'locked'
             return (
               <article className="g-item" key={c.id}>
                 <div className="g-chapter">
@@ -48,14 +66,34 @@ export default function GameStory() {
                         {c.number}　{c.title}
                       </h3>
                       <span className="g-badge warn">{c.playable ? '可玩' : '待改编'}</span>
+                      {paywalled ? (
+                        <span className="g-badge warn">
+                          需解锁{access?.priceCents !== undefined ? ` ${formatPrice(access.priceCents, access.currency)}` : ''}
+                        </span>
+                      ) : null}
+                      {access?.state === 'granted' ? <span className="g-badge">已解锁</span> : null}
                       <span className="g-item-meta">版本 v{c.version}</span>
                     </div>
                     <p className="g-item-text">{c.summary}</p>
                     <p className="g-note">{c.note}</p>
                     <div className="g-item-actions">
-                      {c.playable && !locked ? (
+                      {c.playable && !locked && !paywalled ? (
                         <Link className="g-btn" to={`/game/story/${c.id}/play`}>
                           进入剧情
+                        </Link>
+                      ) : paywalled ? (
+                        <Link
+                          className="g-btn primary"
+                          to={`/game/membership?product=${encodeURIComponent(access?.productCode ?? '')}`}
+                          onClick={() =>
+                            telemetry.track(
+                              TELEMETRY_EVENTS.paywallClick,
+                              { productCode: access?.productCode ?? 'unknown', surface: 'chapter_list' },
+                              c.id,
+                            )
+                          }
+                        >
+                          解锁
                         </Link>
                       ) : (
                         <button className="g-btn" disabled>

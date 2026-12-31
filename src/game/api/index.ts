@@ -14,3 +14,13 @@ export const gameApi: GameApi =
   gameApiMode === 'http'
     ? createHttpGameApi({ baseUrl: import.meta.env.VITE_GAME_API_BASE })
     : createLocalGameApi(browserStore())
+
+/**
+ * HTTP 模式下先确保会话存在，再并行读取玩家数据。
+ * 会话由 GameProvider 建立，但页面自己的 loader 会与它同时发出请求：
+ * 抢在会话 Cookie 落地之前到达的读请求会拿到 401，页面就停在「读取失败」。
+ */
+export async function ensureSession(): Promise<void> {
+  if (gameApi.mode !== 'http') return
+  await gameApi.getSession().catch(() => undefined)
+}

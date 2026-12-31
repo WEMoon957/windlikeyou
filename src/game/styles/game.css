@@ -289,6 +289,9 @@
 
 .g-chapter-cover {
   width: 100%;
+  /* 必须显式 auto：<img> 上的 height 属性会映射成 height:1080px 的呈现提示，
+     与 aspect-ratio 冲突时会把封面拉成 220×1080 的竖长条 */
+  height: auto;
   aspect-ratio: 16 / 9;
   border: 1px solid var(--line);
   object-fit: cover;
@@ -909,4 +912,241 @@
   .g-kv dt {
     margin-top: 8px;
   }
+}
+/* ───────── 商业化：会员与解锁 ───────── */
+
+.g-banner {
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  background: rgba(201, 164, 92, 0.08);
+  color: #efe2c8;
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  line-height: 1.7;
+}
+
+.g-banner.is-sandbox {
+  border-color: var(--gold);
+  background: rgba(201, 164, 92, 0.14);
+}
+
+.g-banner.is-warn {
+  border-color: rgba(185, 50, 38, 0.5);
+  background: rgba(185, 50, 38, 0.1);
+  color: #f0d9d3;
+}
+
+/* 提示条沿用既有的 .g-toast（底部悬浮）；这里只补一个错误态，不改既有外观 */
+.g-toast.is-error {
+  border-color: rgba(185, 50, 38, 0.75);
+  color: #f0d9d3;
+}
+
+.g-shop-group {
+  margin: 26px 0 10px;
+  color: var(--gold);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+}
+
+.g-shop {
+  display: grid;
+  gap: 10px;
+}
+
+.g-shop-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.g-shop-item.is-draft {
+  border-style: dashed;
+  opacity: 0.82;
+}
+
+.g-shop-item[data-focused='true'] {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+.g-shop-main {
+  min-width: 0;
+}
+
+.g-shop-title {
+  margin: 0;
+  color: #f7f0e3;
+  font-size: 16px;
+  letter-spacing: 0.06em;
+}
+
+.g-shop-title .g-badge {
+  margin-left: 10px;
+}
+
+.g-shop-desc {
+  margin: 6px 0 0;
+  color: var(--text-dim);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.g-shop-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.g-price {
+  margin: 0;
+  color: var(--gold-soft);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.g-checkin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin: 18px 0 6px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.g-checkin .g-item-title {
+  margin: 0 0 6px;
+}
+
+.g-redeem {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.g-redeem-row {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+/* 输入框沿用既有的 .g-input；这里只补「与按钮同行」的布局，不改既有外观 */
+.g-redeem-row .g-input {
+  flex: 1 1 220px;
+  min-width: 0;
+  letter-spacing: 0.12em;
+}
+
+.g-orders {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.g-order {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.g-order:last-child {
+  border-bottom: none;
+}
+
+.g-order b {
+  color: var(--gold-soft);
+  margin-right: 10px;
+}
+
+/* 付费墙弹窗 */
+.g-paywall-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(8, 6, 5, 0.84);
+}
+
+.g-paywall {
+  width: 100%;
+  max-width: 520px;
+  padding: 26px 24px;
+  border: 1px solid var(--line-strong);
+  /* 用不透明底色：半透明面板会让底层剧情文字透出来与弹窗叠字 */
+  background: #15110e;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.6);
+}
+
+.g-paywall-title {
+  margin: 8px 0 10px;
+  color: #f7f0e3;
+  font-size: 22px;
+  letter-spacing: 0.08em;
+}
+
+.g-paywall .g-price {
+  margin: 14px 0 0;
+  font-size: 26px;
+}
+
+.g-paywall-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .g-shop-item,
+  .g-checkin {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .g-shop-side {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
+/* 分享按钮：复用 .g-btn 外观，只补按钮与状态反馈的横排布局 */
+.g-share {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.g-share-status {
+  color: var(--gold-soft);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+}
+
+/* 无反馈文案时不占位 */
+.g-share-status:empty {
+  display: none;
 }

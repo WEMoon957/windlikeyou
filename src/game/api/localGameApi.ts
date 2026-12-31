@@ -4,12 +4,15 @@ import {
   endings,
   gameChapters,
   pendingPlaceholders,
+  productCatalog,
   relationshipConfig,
   scenes,
   skillCatalog,
 } from '../content/catalog'
 import { findSkill } from '../content/skills'
 import type { SkillConfig } from '../content/skills'
+import type { ProductConfig } from '../content/products'
+import { CHECKIN_REWARD_CODE, checkinReward, shanghaiDay, shiftDay } from '../content/checkin'
 import { findStoryChapter, getStoryNode, storyChapters } from '../content/story'
 import type { StoryChapterData, StoryNode } from '../content/story/types'
 import { applyEffects, evaluateConditions } from '../engine/engine'
@@ -20,13 +23,24 @@ import { isPlayableAsset } from '../assets/types'
 import type {
   AdvanceInput,
   AdvanceResult,
+  CatalogResult,
+  ChapterAccess,
   ChapterNodes,
+  CheckinResult,
+  CheckinStatus,
+  CreateOrderResult,
   EndingSummary,
+  Entitlements,
   GameApi,
   GuestSession,
+  MockPayResult,
   NodeView,
+  NotifyStatus,
+  OrderSummary,
   PlayerProfile,
   PlayerSkill,
+  ProductSummary,
+  RedeemResult,
   SaveSlot,
   SkillResource,
   SkillSummary,
@@ -89,6 +103,17 @@ const ENDINGS_KEY = 'endings'
 const COMPLETED_KEY = 'completed-chapters'
 const SKILLS_KEY = 'skills'
 const RESOURCES_KEY = 'resources'
+const ORDERS_KEY = 'orders'
+const ENTITLEMENTS_KEY = 'entitlements'
+const CHECKINS_KEY = 'checkins'
+
+/** 演示模式：开放未发布商品与模拟支付，仅用于验证付费链路，不产生任何真实交易 */
+const COMMERCE_DEMO_DEFAULT = import.meta.env?.VITE_COMMERCE_DEMO === '1'
+
+export interface LocalGameApiOptions {
+  /** 演示模式开关；缺省读 VITE_COMMERCE_DEMO */
+  commerceDemo?: boolean
+}
 
 /** 本地记录：已获得技能（等级 + 解锁时间） */
 interface LocalSkill {
@@ -139,8 +164,10 @@ export function createLocalGameApi(
   store: KeyValueStore,
   now: Clock = () => new Date().toISOString(),
   makeId: IdFactory = defaultId,
+  options: LocalGameApiOptions = {},
 ): GameApi {
   let session: GuestSession | null = null
+  const commerceDemo = options.commerceDemo ?? COMMERCE_DEMO_DEFAULT
 
   const ensureSession = (): GuestSession => {
     if (session) return session
@@ -319,6 +346,156 @@ export function createLocalGameApi(
     }
   }
 
+  /* ---------------- 商业化（本地仅演示模式可用） ---------------- */
+
+  const visibleProducts = (): ProductConfig[] =>
+    productCatalog.filter((p) => p.status === 'published' || commerceDemo)
+
+  const toProductSummary = (p: ProductConfig): ProductSummary => ({
+    code: p.code,
+    kind: p.kind,
+    title: p.name,
+    description: p.description,
+    priceCents: p.priceCents,
+    currency: p.currency,
+    chapterId: p.chapterId ?? null,
+    durationDays: p.durationDays ?? null,
+    status: p.status,
+    sandboxOnly: commerceDemo && p.status !== 'published',
+  })
+
+  interface LocalEntitlements {
+    membershipExpiresAt: string | null
+    chapters: string[]
+    supporter: boolean
+  }
+
+  const emptyEntitlements = (): LocalEntitlements => ({
+    membershipExpiresAt: null,
+    chapters: [],
+    supporter: false,
+  })
+
+  const readEntitlements = (): LocalEntitlements => {
+    const raw = store.getItem(key(ENTITLEMENTS_KEY))
+    if (!raw) return emptyEntitlements()
+    try {
+      const v: unknown = JSON.parse(raw)
+      if (!isRecord(v)) return emptyEntitlements()
+      return {
+        membershipExpiresAt: typeof v.membershipExpiresAt === 'string' ? v.membershipExpiresAt : null,
+        chapters: isStringArray(v.chapters) ? v.chapters : [],
+        supporter: v.supporter === true,
+      }
+    } catch {
+      return emptyEntitlements()
+    }
+  }
+
+  const writeEntitlements = (value: LocalEntitlements) => write(ENTITLEMENTS_KEY, JSON.stringify(value))
+
+  const membershipActive = (value: LocalEntitlements): boolean =>
+    !!value.membershipExpiresAt && new Date(value.membershipExpiresAt).getTime() > new Date(now()).getTime()
+
+  const toEntitlements = (): Entitlements => {
+    const raw = readEntitlements()
+    // 与服务端一致：只有当前有效的会员才返回，已过期的等价于未开通
+    return {
+      membership: membershipActive(raw)
+        ? { active: true, expiresAt: raw.membershipExpiresAt as string }
+        : null,
+      chapters: [...raw.chapters],
+      supporter: raw.supporter,
+    }
+  }
+
+  const grantLocal = (product: ProductConfig): void => {
+    const ent = readEntitlements()
+    if (product.kind === 'membership') {
+      // 续费顺延：从剩余到期时间接着加，不覆盖更长的剩余时长
+      const base = membershipActive(ent) ? new Date(ent.membershipExpiresAt as string) : new Date(now())
+      ent.membershipExpiresAt = new Date(base.getTime() + (product.durationDays ?? 30) * 86_400_000).toISOString()
+    } else if (product.kind === 'chapter' && product.chapterId) {
+      if (!ent.chapters.includes(product.chapterId)) ent.chapters.push(product.chapterId)
+    } else {
+      ent.supporter = true
+    }
+    writeEntitlements(ent)
+  }
+
+  const readOrders = (): OrderSummary[] => {
+    const raw = store.getItem(key(ORDERS_KEY))
+    if (!raw) return []
+    try {
+      const v: unknown = JSON.parse(raw)
+      if (!Array.isArray(v)) return []
+      return v.filter(
+        (o): o is OrderSummary => isRecord(o) && typeof o.id === 'string' && typeof o.productCode === 'string',
+      )
+    } catch {
+      return []
+    }
+  }
+
+  const writeOrders = (list: OrderSummary[]) => write(ORDERS_KEY, JSON.stringify(list.slice(0, 50)))
+
+  /** 章节付费状态：没有可见章节商品即免费（与线上一致，向后兼容） */
+  const chapterAccessOf = (chapterId: string): ChapterAccess => {
+    const product = visibleProducts().find((p) => p.kind === 'chapter' && p.chapterId === chapterId)
+    if (!product) return { state: 'free' }
+    const ent = readEntitlements()
+    const granted = ent.chapters.includes(chapterId) || membershipActive(ent)
+    return {
+      state: granted ? 'granted' : 'locked',
+      productCode: product.code,
+      priceCents: product.priceCents,
+      currency: product.currency,
+    }
+  }
+
+  /* ---------------- 每日签到（本地） ---------------- */
+
+  interface LocalCheckin {
+    date: string
+    streak: number
+  }
+
+  const readCheckins = (): LocalCheckin[] => {
+    const raw = store.getItem(key(CHECKINS_KEY))
+    if (!raw) return []
+    try {
+      const v: unknown = JSON.parse(raw)
+      if (!Array.isArray(v)) return []
+      return v.filter(
+        (c): c is LocalCheckin => isRecord(c) && typeof c.date === 'string' && typeof c.streak === 'number',
+      )
+    } catch {
+      return []
+    }
+  }
+
+  const writeCheckins = (list: LocalCheckin[]) => write(CHECKINS_KEY, JSON.stringify(list.slice(-60)))
+
+  const resourceList = (): SkillResource[] =>
+    Object.entries(readResources()).map(([code, amount]) => ({ code, amount }))
+
+  const localCheckinStatus = (): CheckinStatus => {
+    const today = shanghaiDay(now())
+    const list = readCheckins()
+    const last = list[list.length - 1]
+    const checkedToday = last?.date === today
+    const streak = checkedToday ? last.streak : last?.date === shiftDay(today, -1) ? last.streak : 0
+    const nextStreak = checkedToday ? streak : streak + 1
+    const member = membershipActive(readEntitlements())
+    return {
+      date: today,
+      checkedToday,
+      streak,
+      nextReward: { code: CHECKIN_REWARD_CODE, amount: checkinReward(nextStreak, member) },
+      lastCheckinDate: last?.date ?? null,
+    }
+  }
+
   return {
     mode: 'local',
 
@@ -362,7 +539,8 @@ export function createLocalGameApi(
         .filter((c) => c.status === 'published')
         .map((c) => {
           const story = findStoryChapter(c.id)
-          return story ? { ...c, unlocked: evaluateConditions(story.unlock ?? [], state) } : c
+          const access = chapterAccessOf(c.id)
+          return story ? { ...c, unlocked: evaluateConditions(story.unlock ?? [], state), access } : { ...c, access }
         })
     },
 
@@ -545,6 +723,9 @@ export function createLocalGameApi(
       if (!chapter) throw new Error('章节不存在或暂无可玩内容')
       if (chapter.version !== input.chapterVersion) throw new Error('章节内容已更新，请刷新后继续')
 
+      // 付费章节门禁：与服务端同一口径，未解锁不得推进
+      if (chapterAccessOf(chapter.code).state === 'locked') throw new Error('该章节需要解锁后才能继续')
+
       const node = getStoryNode(chapter, input.nodeId)
       if (!node) throw new Error('节点不属于该章节版本')
 
@@ -642,6 +823,7 @@ export function createLocalGameApi(
     async listNodes(chapterId: string): Promise<ChapterNodes> {
       const chapter = findStoryChapter(chapterId)
       if (!chapter) throw new Error('章节不存在或暂无可玩内容')
+      if (chapterAccessOf(chapter.code).state === 'locked') throw new Error('该章节需要解锁后才能继续')
       const state = loadState(readProfile())
       return {
         chapterId: chapter.code,
@@ -668,6 +850,102 @@ export function createLocalGameApi(
 
     async getMigration() {
       return unsupported('本地数据迁移')
+    },
+
+    /* ---- 商业化：真实支付只在云端模式可用；本地仅演示模式提供模拟支付 ---- */
+
+    async listProducts(): Promise<CatalogResult> {
+      return { sandbox: commerceDemo, payment: 'none', products: visibleProducts().map(toProductSummary) }
+    },
+
+    async getEntitlements(): Promise<Entitlements> {
+      return toEntitlements()
+    },
+
+    async listOrders(limit = 20): Promise<OrderSummary[]> {
+      return readOrders().slice(0, Math.max(1, limit))
+    },
+
+    async createOrder(productCode: string): Promise<CreateOrderResult> {
+      if (!commerceDemo) {
+        throw new Error('本地模式不提供真实支付：请在云端模式下购买，或使用兑换码')
+      }
+      const product = visibleProducts().find((p) => p.code === productCode)
+      if (!product) throw new Error('商品不存在或尚未上架')
+      const at = now()
+      const order: OrderSummary = {
+        id: makeId(),
+        productCode: product.code,
+        productTitle: product.name,
+        productKind: product.kind,
+        amountCents: product.priceCents,
+        currency: product.currency,
+        status: 'created',
+        provider: 'sandbox',
+        createdAt: at,
+        expiresAt: new Date(new Date(at).getTime() + 30 * 60_000).toISOString(),
+        paidAt: null,
+      }
+      writeOrders([order, ...readOrders()])
+      return { order, checkout: { mode: 'sandbox', payUrl: null } }
+    },
+
+    async mockPayOrder(orderId: string): Promise<MockPayResult> {
+      if (!commerceDemo) throw new Error('模拟支付仅在演示模式下可用')
+      const orders = readOrders()
+      const order = orders.find((o) => o.id === orderId)
+      if (!order) throw new Error('订单不存在')
+      if (order.status === 'paid') return { order, entitlements: toEntitlements(), alreadyPaid: true }
+      const product = productCatalog.find((p) => p.code === order.productCode)
+      if (!product) throw new Error('商品已下架，订单无法完成')
+      const paid: OrderSummary = { ...order, status: 'paid', paidAt: now() }
+      writeOrders(orders.map((o) => (o.id === orderId ? paid : o)))
+      grantLocal(product)
+      return { order: paid, entitlements: toEntitlements(), alreadyPaid: false }
+    },
+
+    async redeem(): Promise<RedeemResult> {
+      return unsupported('兑换码')
+    },
+
+    /* ---- 留存：章节更新邮件提醒（本地模式没有后端，不支持） ---- */
+
+    async getNotify(): Promise<NotifyStatus> {
+      return { supported: false, subscribed: false, subscribedAt: null, maskedEmail: null }
+    },
+
+    async subscribeNotify(): Promise<NotifyStatus> {
+      return unsupported('章节更新邮件提醒')
+    },
+
+    async unsubscribeNotify(): Promise<NotifyStatus> {
+      return unsupported('章节更新邮件提醒')
+    },
+
+    /* ---- 留存：每日签到 ---- */
+
+    async getCheckin(): Promise<CheckinStatus> {
+      return localCheckinStatus()
+    },
+
+    async checkin(): Promise<CheckinResult> {
+      const status = localCheckinStatus()
+      if (status.checkedToday) {
+        return { ...status, granted: false, resources: resourceList() }
+      }
+      const streak = status.streak + 1
+      const resources = readResources()
+      resources[CHECKIN_REWARD_CODE] = (resources[CHECKIN_REWARD_CODE] ?? 0) + status.nextReward.amount
+      write(RESOURCES_KEY, JSON.stringify(resources))
+      writeCheckins([...readCheckins(), { date: status.date, streak }])
+      return {
+        ...status,
+        checkedToday: true,
+        streak,
+        lastCheckinDate: status.date,
+        granted: true,
+        resources: resourceList(),
+      }
     },
 
     async resetAll() {

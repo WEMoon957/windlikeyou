@@ -50,6 +50,12 @@ async function main() {
   const config = loadConfig({ ...process.env, NODE_ENV: process.env.NODE_ENV ?? 'development' })
   config.isProduction = true
 
+  // 本入口随后按生产对待（关闭 dev 探口、Cookie 恒 Secure），沙盒也必须同样拒绝：
+  // 沙盒会开放模拟支付，任何人都能免费拿到付费权益。沙盒联调请走标准入口或测试用例。
+  if (config.COMMERCE_SANDBOX === '1') {
+    throw new Error('单进程（PGlite）入口禁止 COMMERCE_SANDBOX=1：沙盒会开放模拟支付')
+  }
+
   const snapshotDir = process.env.PGLITE_SNAPSHOT ? path.resolve(process.env.PGLITE_SNAPSHOT) : undefined
   const debug = process.env.PGDEBUG === '1' ? 1 : undefined
 

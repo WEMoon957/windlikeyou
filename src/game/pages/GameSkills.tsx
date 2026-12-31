@@ -6,6 +6,7 @@ import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
 import { useGame } from '../GameContext'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import { gameModeCopy } from '../modeCopy'
+import { telemetry, TELEMETRY_EVENTS } from '../../lib/telemetry'
 
 interface SkillPageData {
   catalog: SkillSummary[]
@@ -56,7 +57,9 @@ export default function GameSkills() {
       setBusy(skillId)
       setActionError(null)
       try {
-        await gameApi.upgradeSkill(skillId)
+        const result = await gameApi.upgradeSkill(skillId)
+        // 升级成功事件只带技能与等级，不带任何身份字段
+        telemetry.track(TELEMETRY_EVENTS.skillUpgrade, { skillId, level: result.skill.level })
         // 升级会改写派生数值（玩家变量），档案一并刷新
         await reload()
         await refresh()

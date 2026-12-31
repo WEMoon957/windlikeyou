@@ -5,6 +5,7 @@ import { resolveAssetUrl } from '../assets/registry'
 import { GameEmpty, GameError, GameLoading } from '../components/AsyncState'
 import { useAsyncResource } from '../hooks/useAsyncResource'
 import { gameModeCopy } from '../modeCopy'
+import ShareButton from '../components/ShareButton'
 
 export default function GameEndings() {
   const copy = gameModeCopy(gameApi.mode)
@@ -55,6 +56,17 @@ export default function GameEndings() {
                 <p className="g-item-text">
                   {isUnlocked ? e.description : '通关对应分支后解锁。'}
                 </p>
+                {isUnlocked ? (
+                  <div className="g-item-actions">
+                    <ShareButton
+                      title={`《枫国纪事》结局：${e.title}`}
+                      text={`我在《枫国纪事》解锁了结局「${e.title}」，一起来看这段故事吧。`}
+                      surface="endings"
+                      label="分享结局"
+                      ariaLabel={`分享结局「${e.title}」`}
+                    />
+                  </div>
+                ) : null}
               </article>
             )
           })}

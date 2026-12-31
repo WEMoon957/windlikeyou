@@ -279,3 +279,224 @@ interface HistoricalEventDetail extends HistoricalEventSummary {
 
 `SKILL_NOT_FOUND`（404，技能不存在或未发布）、`SKILL_NOT_OWNED`（409，尚未获得）、`SKILL_MAX_LEVEL`（409，已满级）、`INSUFFICIENT_RESOURCE`（409，资源不足）。
 
+## 10. 商业化、签到、埋点与指标（v2.3 追加）
+
+迁移见 `server/migrations/0009_commerce.sql`（回滚脚本 `server/migrations/down/0009_commerce.down.sql`）；当前最新迁移为 0009，`npm run server:rollback -- --version 0009_commerce.sql` 回滚后才能继续回滚 0008 / 0007 等更早迁移。
+
+| 表 | 作用 |
+|---|---|
+| `commerce_products` | 商品：`code` / `kind`（`chapter` / `membership` / `support`）/ `title` / `description` / `price_cents` / `currency` / `chapter_code` / `duration_days` / `status` / `sort_order`；同一章节最多一个在售商品（唯一索引 `commerce_products_chapter_key`） |
+| `commerce_orders` | 订单：`status` = `created` / `paid` / `expired` / `cancelled`，`provider` = `none` / `sandbox` / `webhook`；创建后 30 分钟过期 |
+| `payment_events` | 支付回调事件，`UNIQUE (provider, event_id)` 做重放保护（重放时校验订单号与报文指纹） |
+| `player_entitlement_grants` | 玩家权益发放流水：`user_id` / `order_id`（兑换码来源为 `NULL`）/ `source`（`order` / `redeem`）/ `kind`（`chapter` / `membership` / `supporter`）/ `code` / `days` / `granted_at` / `revoked_at`；一笔订单最多一条流水（部分唯一索引 `player_entitlement_grants_order_key`，`WHERE order_id IS NOT NULL`） |
+| `player_entitlements` | 玩家当前有效权益：`chapter` / `membership` / `supporter`；由「剩余有效流水」重算得出（不再是最后一次发放的覆盖）；会员有 `expires_at`；`UNIQUE (user_id, kind, code)` |
+| `redeem_codes` / `redeem_redemptions` | 兑换码（库内只存哈希）与兑换记录；`UNIQUE (code_id, user_id)` 同一用户同一码只能兑换一次 |
+| `player_checkins` | 每日签到，`UNIQUE (user_id, checkin_date)` |
+| `telemetry_events` | 埋点：`visitor_hash`（加盐 IP 哈希）、`user_id`（可空）、`event_name`、`chapter_code`、`props`、`client_ts` |
+
+`admin_audit_logs.action` 约束新增 `create_redeem_code`、`grant_entitlement`。
+
+### 10.1 端点
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/game/commerce/catalog` | 匿名 | 已发布商品目录（沙盒模式含未上架商品）；带会话时 `no-store`，匿名请求短缓存 + ETag；按 IP 限流 120 次/分钟 |
+| GET | `/api/game/me/entitlements` | 会话 | 当前权益：单章解锁列表、会员到期时间、支持者标记；已过期的会员不返回（等价未开通）；按用户限流 120 次/分钟 |
+| GET | `/api/game/me/orders?limit=` | 会话 | 最近订单，返回 `{ orders: OrderSummary[] }`；`limit` 缺省 20，服务端取整并夹到 1–50（非整数不再 500）；按用户限流 120 次/分钟 |
+| POST | `/api/game/me/orders` | 会话 + `Idempotency-Key` | 下单，请求体 `{ productCode }`（strict，多余字段 `VALIDATION_FAILED`）；金额与币种取服务端商品目录；新建 201，幂等重放 200（`X-Idempotent-Replay: true`） |
+| POST | `/api/game/me/orders/{id}/mock-pay` | 会话 + 沙盒 | 模拟支付，请求体为空对象；仅 `COMMERCE_SANDBOX=1` 可用，否则 503 `PAYMENT_UNAVAILABLE` |
+| POST | `/api/game/me/redeem` | 会话 + `Idempotency-Key` | 兑换码兑换，请求体 `{ code }`；无效 404 `REDEEM_CODE_INVALID`，已使用 409 `REDEEM_CODE_USED` |
+| POST | `/api/game/admin/redeem-codes` | `admin` 角色 | 签发兑换码，请求体 `{ productCode, count?, maxUses?, expiresInDays?, note? }`（`count` 1–50、`maxUses` 1–1000）；明文只返回一次；写审计 `create_redeem_code` |
+| POST | `/api/game/payments/webhook` | 验签 | 支付回调（§10.3） |
+| GET | `/api/game/me/checkin` | 会话 | 签到状态 |
+| POST | `/api/game/me/checkin` | 会话 + `Idempotency-Key` | 签到并发放奖励（§10.4） |
+| POST | `/api/game/telemetry` | 匿名 | 埋点批量上报（§10.5） |
+| GET | `/api/game/admin/metrics?days=7` | **仅 `admin`** | 运营指标（§10.6）；作者角色不可读营收数据 |
+
+限流（均为每分钟窗口）：`catalog` 按 IP 120 次；`/me/entitlements`、`/me/orders` 按用户 120 次；下单 / 模拟支付 / 兑换等写接口按用户 20 次。
+
+### 10.2 章节门禁
+
+- 存在**已发布**的章节商品（`commerce_products.kind = 'chapter'` 且 `status = 'published'`）时：玩家既没有该章的单章权益、也没有有效会员，则被拦下。
+- `GET /api/game/chapters` 每章增加 `access: ChapterAccess`：`free`（没有章节商品）/ `granted`（有权益或会员有效）/ `locked`（需解锁，附 `productCode` / `priceCents` / `currency`）。
+- `POST /api/game/me/advance` 与 `GET /api/game/chapters/{id}/nodes` 在 `locked` 时返回 403 `PAYWALL_REQUIRED`，`details` 含 `chapterId` / `productCode` / `priceCents` / `currency`。
+- **没有章节商品即免费**（向后兼容）：当前已发布章节均无章节商品，现有玩法不受影响。
+- 沙盒模式（仅非生产）下未发布商品同样参与门禁与购买，用于验证链路。
+
+### 10.3 支付回调（`POST /api/game/payments/webhook`）
+
+- 路由挂在 `express.json` / `originGuard` / `rejectIdentityFields` **之前**，用 `express.raw` 取原始字节（上限 256kb）；不依赖会话与来源校验，凭签名鉴权。
+- 验签：`HMAC-SHA256(secret, "{x-payment-timestamp}.{rawBody}")`，`secret` 为 `PAYMENT_WEBHOOK_SECRET`（≥16 位，仅当 `PAYMENT_PROVIDER=webhook` 时启用，否则 503 `PAYMENT_UNAVAILABLE`）。
+  - 请求头 `x-payment-timestamp`（Unix 秒）：与服务器时间差超出 `PAYMENT_WEBHOOK_TOLERANCE_SECONDS`（默认 300，30–3600）拒绝；
+  - 请求头 `x-payment-signature`：hex，可带 `sha256=` 前缀；
+  - 验签失败 401 `PAYMENT_SIGNATURE_INVALID`。
+- 事件体（strict）：
+
+```ts
+interface PaymentEvent {
+  eventId: string                                   // 4–128 位
+  type: 'payment.succeeded' | 'payment.refunded'
+  orderId: string                                   // 订单 UUID
+  amountCents?: number                              // payment.succeeded 必填
+  currency?: string                                 // 三位大写币种，payment.succeeded 必填
+  providerRef?: string | null                       // 渠道流水号
+}
+```
+
+- 处理规则：
+
+| 情况 | 结果 |
+|---|---|
+| `payment.succeeded`，金额且币种与订单一致 | 订单置 `paid`、写发放流水并重算权益；响应 `{ received: true, replayed, status: 'paid' }` |
+| 金额或币种与订单不一致（**重放路径同样校验**） | 409 `PAYMENT_AMOUNT_MISMATCH`，不入账 |
+| 同 `eventId`（同 provider）重放，订单号与报文指纹均一致 | 不重复发放；响应 `{ received: true, replayed: true, ... }` |
+| 同 `eventId` 重放但订单号或报文指纹不一致 | 409 `IDEMPOTENCY_CONFLICT`（不允许借重放换订单 / 换金额） |
+| 订单已过期（`expired`）后收到成功回调 | 仍兑现权益（钱已收不白付） |
+| 订单已关闭（`cancelled`）后收到成功回调 | 409 `ORDER_NOT_PAYABLE` |
+| 订单已 `paid` 再收到成功回调 | 不重复发放（`alreadyPaid`） |
+| 履约时商品已下架（`retired`） | 用不限状态商品查询，仍按订单兑现权益 |
+| `payment.refunded` | 订单置 `cancelled`，把该订单的发放流水标记 `revoked_at` 并按剩余有效流水重算权益（见 §10.3.1）；响应 `{ received: true, replayed, status: 'cancelled' }` |
+| `payment.refunded` 同 `eventId` 重放但订单号或报文指纹不一致 | 409 `IDEMPOTENCY_CONFLICT`；一致则不重复处理 |
+
+#### 10.3.1 权益流水、会员时长与退款
+
+- 权益行 `player_entitlements` 是「按剩余有效流水重算的结果」，发放流水 `player_entitlement_grants` 是来源；一笔订单最多一条流水（部分唯一索引），重复入账不会重复发放。
+- 会员时长按流水时间顺序（`granted_at, id`）逐条累加：`到期时间 = max(当前到期时间, 本次发放时间) + days`。因此续费顺延、不覆盖更长的剩余时长；过期后重新购买从新发放时间起算。
+- 退款只把该订单的流水标记 `revoked_at`，再重算受影响权益：**退新单不会动历史时长，退旧单才会缩短**；单章与支持者权益在仍有其他有效流水时保留，没有有效流水时删除。
+- 会员过期后在 `GET /api/game/me/entitlements` 中返回 `membership: null`（等价于未开通）；章节门禁与签到翻倍也只认有效会员。
+- 兑换码发放同样写流水（`source = 'redeem'`，`order_id = NULL`）。
+
+### 10.4 每日签到
+
+- 自然日按东八区（`Asia/Shanghai`）；`UNIQUE (user_id, checkin_date)` 保证同一天只发一次。
+- 连续签到奖励 2 / 3 / 4 / 5（连续天数 +1，封顶 5）；会员有效期间翻倍。奖励以 `insight`（心得）发放到 `player_resources`，用于升级技能。
+- `POST /api/game/me/checkin` 需 `Idempotency-Key`；同键重放返回首次结果；同一自然日重复提交不重复发放（`granted: false`）。
+- 本地模式（`src/game/content/checkin.ts`）同样提供签到，不依赖服务端。
+
+### 10.5 埋点上报（`POST /api/game/telemetry`）
+
+- 匿名可写（游客也要能进漏斗），按 IP 限流 60 次/分钟；`TELEMETRY_ENABLED=0` 时直接返回 202 `{ accepted: 0, disabled: true }` 且不落库。
+- 请求体（strict）：
+
+```ts
+interface TelemetryBatch {
+  events: { name: string; ts?: string; chapterId?: string; props?: Record<string, string | number | boolean> }[]  // 1–50 条
+}
+```
+
+- `props` 只接受标量（string ≤200 / 有限 number / boolean），不接受嵌套对象；**最多 20 个键**；键名命中黑名单 `^(e?mail|phone|tel|mobile|token|password|secret|user_?id|guest_?id|account_?id|session_?id|ip)$`（大小写不敏感，含下划线变体）则整批 400 `VALIDATION_FAILED`；请求体顶层身份字段还会被站点中间件 `rejectIdentityFields` 整单拒绝。
+- 服务端用加盐 IP 哈希写入 `visitor_hash`，不存原始 IP；`user_id` 取自会话（可空）。成功返回 202 `{ accepted: number, disabled: false }`。
+- 事件名约定（`src/lib/telemetry.ts` 的 `TELEMETRY_EVENTS`）：`page_view`、`chapter_start`、`chapter_complete`、`ending_unlocked`、`paywall_impression`、`paywall_click`、`checkout_start`、`purchase_success`、`redeem_success`、`checkin`、`skill_upgrade`、`share`。
+
+### 10.6 运营指标（`GET /api/game/admin/metrics?days=7`）
+
+**仅 `admin` 角色**（`requireAdmin`；作者不可读营收数据）；`days` 缺省 7，服务端夹到 1–90。返回：
+
+```ts
+interface Metrics {
+  range: { days: number; from: string; to: string }
+  visitors: { total: number; daily: { date: string; visitors: number }[] }
+  events: { name: string; count: number; visitors: number }[]
+  funnels: {
+    activation: FunnelStep[]   // page_view → chapter_start → chapter_complete
+    payment: FunnelStep[]      // paywall_impression → paywall_click → checkout_start → purchase_success
+  }
+  revenue: {
+    paidOrders: number
+    grossCents: number         // 单一币种时为总额；多币种混用时为 0，请看 byCurrency
+    currency: string           // 单一币种时为该币种；多币种混用时为 MIXED；无订单时为 CNY
+    byCurrency: { currency: string; orders: number; grossCents: number }[]
+    byProduct: { productCode: string; title: string; currency: string; orders: number; grossCents: number }[]
+  }
+  retention: { checkins: number; checkinUsers: number; avgStreak: number }
+}
+interface FunnelStep { step: string; event: string; count: number; visitors: number; conversionFromPrevious: number | null }
+```
+
+- 访客按 `visitor_hash` 去重；`daily` 按东八区自然日分组；`conversionFromPrevious` 用去重访客数相除，首步或上一步为 0 时为 `null`。
+- 营收只统计 `status = 'paid'` 且 `paid_at` 在窗口内的订单；按币种分组，多币种混用时 `currency = 'MIXED'` 且 `grossCents = 0`，不把不同币种直接相加。
+- 签到留存的比较基准使用东八区日期（`checkin_date >= 起始东八区日期`）。
+- `retention` 当前只统计签到，不是回访留存。
+
+### 10.7 客户端数据对象（`src/game/api/contract.ts`）
+
+```ts
+type ProductKind = 'chapter' | 'membership' | 'support'
+interface ProductSummary { code; kind; title; description; priceCents; currency; chapterId: string | null; durationDays: number | null; status: ContentStatus; sandboxOnly: boolean }
+interface CatalogResult { sandbox: boolean; payment: 'none' | 'webhook'; products: ProductSummary[] }
+interface Entitlements { membership: { active: boolean; expiresAt: string | null } | null; chapters: string[]; supporter: boolean }
+interface OrderSummary { id; productCode; productTitle; productKind; amountCents; currency; status: 'created' | 'paid' | 'expired' | 'cancelled'; provider: 'none' | 'sandbox' | 'webhook'; createdAt; expiresAt; paidAt: string | null }
+interface CheckoutInfo { mode: 'sandbox' | 'redirect' | 'manual'; payUrl: string | null }
+interface CreateOrderResult { order: OrderSummary; checkout: CheckoutInfo }
+interface MockPayResult { order: OrderSummary; entitlements: Entitlements; alreadyPaid: boolean }
+interface RedeemResult { productCode: string; entitlements: Entitlements }
+interface CheckinStatus { date: string; checkedToday: boolean; streak: number; nextReward: { code: string; amount: number }; lastCheckinDate: string | null }
+interface CheckinResult extends CheckinStatus { granted: boolean; resources: SkillResource[] }
+interface ChapterAccess { state: 'free' | 'granted' | 'locked'; productCode?: string; priceCents?: number; currency?: string }
+```
+
+- `checkout.mode`：`sandbox` = 站内模拟支付；`redirect` = 配置了 `PAYMENT_CHECKOUT_URL`（可含 `{orderId}` / `{amount}`（分）/ `{currency}` 占位符）；`manual` = 未配置收银台，由运营线下收款后回调。
+- `GameApi` 相应扩展：`listProducts` / `getEntitlements` / `listOrders` / `createOrder` / `mockPayOrder` / `redeem` / `getCheckin` / `checkin`。本地模式仅 `VITE_COMMERCE_DEMO=1` 时提供未上架商品与模拟支付（界面标注「演示模式，不会产生真实扣费」）；**本地模式不提供真实支付与兑换码**。
+- 本地模式与云端模式一致：**已过期的会员等价于未开通**（`membership` 返回 `null`）；支持者徽章只按 `entitlements.supporter` 展示（会员不隐含徽章）。
+- HTTP 模式 `src/game/api/index.ts` 提供 `ensureSession()`：大厅 / 我的进度 / 会员中心在读取玩家数据前先确保会话存在，避免首屏读请求抢在会话 Cookie 之前返回 401。
+- 会员中心页在本地模式显示「本地模式不提供真实支付，兑换码由服务端签发」并禁用购买与兑换按钮；只有云端模式（或演示模式）下才提示「支付渠道尚未接入，可先登记意向」。
+
+### 10.8 配置（`server/src/config.ts`）
+
+| 变量 | 取值 | 默认 | 说明 |
+|---|---|---|---|
+| `PAYMENT_PROVIDER` | `none` / `webhook` | `none` | `none` 时下单返回 503 `PAYMENT_UNAVAILABLE`（兑换码仍可用） |
+| `PAYMENT_WEBHOOK_SECRET` | ≥16 位 | — | `PAYMENT_PROVIDER=webhook` 时必填，否则启动失败 |
+| `PAYMENT_WEBHOOK_TOLERANCE_SECONDS` | 30–3600 | `300` | 回调时间戳容忍窗口（秒） |
+| `PAYMENT_CHECKOUT_URL` | URL | — | 收银台地址模板 |
+| `COMMERCE_SANDBOX` | `0` / `1` | `0` | 开放模拟支付与未上架商品可见；**生产环境设为 1 启动失败** |
+| `TELEMETRY_ENABLED` | `0` / `1` | `1` | `0` 时埋点接口返回 202 且不落库 |
+
+### 10.9 新增错误码
+
+`PRODUCT_NOT_FOUND`（404，商品不存在或未上架）、`PAYMENT_UNAVAILABLE`（503，支付渠道未接入 / 模拟支付仅沙盒）、`PAYWALL_REQUIRED`（403，章节需解锁）、`ORDER_NOT_FOUND`（404）、`ORDER_NOT_PAYABLE`（409，订单已关闭无法支付）、`PAYMENT_SIGNATURE_INVALID`（401，回调验签失败）、`PAYMENT_AMOUNT_MISMATCH`（409，回调金额或币种与订单不一致）、`REDEEM_CODE_INVALID`（404）、`REDEEM_CODE_USED`（409）。另复用既有错误码 `IDEMPOTENCY_CONFLICT`（409，支付回调同 `eventId` 重放时订单号或报文指纹不一致亦返回此码）。
+
+
+## 11. 更新提醒、运营脚本与构建标记（v2.4 追加）
+
+### 11.1 章节更新邮件提醒（留存）
+
+| 方法 | 路径 | 鉴权 | 说明 |
+|---|---|---|---|
+| GET | `/api/game/me/notify` | 会话 | 订阅状态 `{ supported, subscribed, subscribedAt, maskedEmail }`；游客 `supported=false`（没有邮箱）；邮箱只回显脱敏值 |
+| POST | `/api/game/me/notify/subscribe` | 会话 + **账号** | 订阅（幂等；重复订阅不改动 `subscribedAt`）；游客 403 `FORBIDDEN` |
+| POST | `/api/game/me/notify/unsubscribe` | 会话 + **账号** | 退订（幂等） |
+| POST | `/api/game/admin/notify` | **仅 `admin`** | 群发更新提醒，请求体 `{ chapterCode?, subject, body }`（strict，`subject` ≤ 120、`body` ≤ 2000）；返回 `{ campaignId, recipients, sent, failed }` |
+
+- 只发给「账号 + `status='active'` + 已订阅」的用户；逐个发送，**单个邮箱失败不影响其他人**，失败数如实记录。
+- 每次群发写一条 `notify_campaigns`（章节 / 标题 / 正文 / 收件人数 / 成功 / 失败）与一条审计日志；邮件正文末尾固定附带退订提示。
+- 订阅状态存在 `users.notify_opt_in` / `users.notify_subscribed_at`（0009 迁移内新增）；群发记录表 `notify_campaigns` 同样随 0009 回滚删除。
+- 邮件通道沿用既有 `MAIL_PROVIDER`（生产必须为 `webhook`）；未采购邮件服务前，群发只会在开发环境写进内存发件箱。
+
+### 11.2 部署与上架工具（脚本）
+
+| 命令 | 作用 | 退出码 |
+|---|---|---|
+| `npm run server:smoke -- [baseUrl] [--json]` | 部署后冒烟：11 项检查（存活 / 数据库 / 首页 / 会话 / 商品目录 / 权益 / 章节含免费章节 / 下单 / 埋点 / 指标未授权访问 / **前端模式标记**），三态输出 | 任一「失败」→ 1；未知参数 → 2 |
+| `npm run server:preflight -- <chapterCode> [--pglite [目录]] [--expect-status published\|draft] [--json]` | 付费章节上架前置校验（**只读**）：章节可玩、入口唯一、节点全部可达、无未审核节点、引用资产均已过审、结局完整、商品存在且唯一 / 价格合法 / 状态符合预期 | 存在阻断项 → 非 0 |
+
+- 冒烟可用 `SMOKE_BASE_URL` 指定地址、`SMOKE_EXPECT_API_MODE=http|local` 强校验前端构建模式（不符即失败）。冒烟会写入一条 `page_view` 埋点（`props.smoke = '1'`），不打印任何凭证，会话 Cookie 只在内存中使用。
+- 冒烟只走到「创建订单」为止，**不会发起任何支付**；支付未接入时 503 `PAYMENT_UNAVAILABLE` 记为「提示」而非失败。
+- 前置校验的阻断项（blocker）与提醒项（warning）分开输出；`ok` 只由阻断项决定。校验不写库、不执行迁移。
+
+### 11.3 前端构建模式标记
+
+构建期由 `vite.config.ts` 插件把模式写进首页：`<meta name="qf-api-mode" content="local|http" />`。
+忘记设 `VITE_GAME_API_MODE=http` 时站点会**静默**退回 local 模式（进度只存本机、埋点没有服务端可写），现在可以直接从首页 HTML 或冒烟脚本确认。
+
+### 11.4 运营指标扩展（§10.6 的增量，字段与语义向后兼容）
+
+| 字段 | 结构 | 口径 |
+|---|---|---|
+| `retention.cohorts` | `[{ date, size, d1, d3, d7 }]` | 按东八区首次出现日期分队列；`d1/d3/d7` 为第 1/3/7 天再次出现的访客比例（保留三位小数，未到期为 `null`）；回看窗口 30 天，更早出现过的访客视为老访客（性能取舍） |
+| `retention.checkinStreak` | `{ '1', '2-3', '4-7', '8+' }` | 区间内按用户取最大连续签到天数后分桶 |
+| `membership` | `{ activeMembers, newGrants, renewals, expiringIn7Days, revokedGrants, byProduct }` | 有效会员数、区间内新开 / 续费发放条数、7 天内到期数、被退款作废的发放条数、按商品聚合的发放条数与天数合计 |
+| `conversion` | `{ paywallToCheckout, checkoutToPurchase, activationRate }` | 基于漏斗访客数；分母为 0 时为 `null` |
+| `acquisition` | `[{ source, medium, visitors, paywallImpressions, purchases }]` | 按事件 `props` 的 `utm_source` / `utm_medium` 分组，缺失归 `(direct)` |
+
+前端渠道归因（`src/lib/attribution.ts`）只在 `page_view` / `chapter_start` / `checkout_start` / `purchase_success` 上附带 `utm_source` / `utm_medium` / `utm_campaign` 三个键（首次触点，存在 `sessionStorage['qf-attribution:first-touch']`，不写 Cookie，值裁剪到 100 字符并丢弃形似邮箱 / 手机号的值）。

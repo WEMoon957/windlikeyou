@@ -210,6 +210,19 @@ export interface SeedHistoricalEvent {
   updatedAt?: string
 }
 
+/** 商品目录：价格以分为单位；按 code 幂等 upsert */
+export interface SeedProduct {
+  code: string
+  kind: 'chapter' | 'membership' | 'support'
+  name: string
+  description: string
+  priceCents: number
+  currency: string
+  chapterId?: string
+  durationDays?: number
+  status: ContentStatus
+}
+
 export interface SeedContent {
   chapters: SeedChapter[]
   scenes: SeedScene[]
@@ -225,6 +238,8 @@ export interface SeedContent {
   historicalEvents?: SeedHistoricalEvent[]
   /** 技能目录（未提供时不改动库中已有条目） */
   skills?: SeedSkill[]
+  /** 商品目录（未提供时不改动库中已有条目） */
+  products?: SeedProduct[]
 }
 
 export interface SeedCounts {
@@ -239,6 +254,7 @@ export interface SeedCounts {
   assets: number
   historicalEvents: number
   skills: number
+  products: number
 }
 
 const deleteOwned = async (tx: Queryable, ownerIds: string[]): Promise<void> => {
@@ -655,6 +671,45 @@ async function seedSkills(
   return skills.length
 }
 
+/**
+ * 商品目录：按 code 幂等 upsert。
+ * 已有订单引用商品 code（外键 RESTRICT），因此只增改、不删除；下架用 status = retired。
+ */
+async function seedProducts(tx: Queryable, products: SeedProduct[]): Promise<number> {
+  let sort = 0
+  for (const product of products) {
+    if (product.kind === 'chapter' && !product.chapterId) {
+      throw new Error(`章节商品 ${product.code} 缺少 chapterId`)
+    }
+    if (product.kind === 'membership' && !product.durationDays) {
+      throw new Error(`会员商品 ${product.code} 缺少 durationDays`)
+    }
+    await tx.query(
+      `INSERT INTO commerce_products
+         (code, kind, title, description, price_cents, currency, chapter_code, duration_days, status, sort_order)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       ON CONFLICT (code) DO UPDATE SET
+         kind = EXCLUDED.kind, title = EXCLUDED.title, description = EXCLUDED.description,
+         price_cents = EXCLUDED.price_cents, currency = EXCLUDED.currency,
+         chapter_code = EXCLUDED.chapter_code, duration_days = EXCLUDED.duration_days,
+         status = EXCLUDED.status, sort_order = EXCLUDED.sort_order, updated_at = now()`,
+      [
+        product.code,
+        product.kind,
+        product.name,
+        product.description,
+        product.priceCents,
+        product.currency,
+        product.chapterId ?? null,
+        product.durationDays ?? null,
+        product.status,
+        sort++,
+      ],
+    )
+  }
+  return products.length
+}
+
 export async function seedContent(tx: Queryable, content: SeedContent): Promise<SeedCounts> {
   const story = await tx.query<{ id: string }>(
     `INSERT INTO stories (slug, title, status)
@@ -866,6 +921,8 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
   const skills = content.skills ?? []
   const skillCount = await seedSkills(tx, skills, characterIds, storyId)
 
+  const productCount = await seedProducts(tx, content.products ?? [])
+
   // 清单为空时跳过，不报错
   const assets = content.assets ?? []
   if (assets.length > 0) {
@@ -884,5 +941,6 @@ export async function seedContent(tx: Queryable, content: SeedContent): Promise<
     assets: assets.length,
     historicalEvents: historicalEvents.length,
     skills: skillCount,
+    products: productCount,
   }
 }

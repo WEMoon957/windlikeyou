@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useLocation } from 'react-router-dom'
+import { telemetry, TELEMETRY_EVENTS } from '../lib/telemetry'
+import { attributionProps, captureAttribution } from '../lib/attribution'
 
 const DEFAULT_TITLE = '秋枫若葵 · 枫国纪事 · 如意坊'
 const ROUTES: { prefix: string; title: string }[] = [
@@ -9,6 +11,7 @@ const ROUTES: { prefix: string; title: string }[] = [
   { prefix: '/game/clues', title: '互动游戏 · 线索档案' },
   { prefix: '/game/endings', title: '互动游戏 · 结局收藏' },
   { prefix: '/game/progress', title: '互动游戏 · 我的进度' },
+  { prefix: '/game/membership', title: '互动游戏 · 会员与解锁' },
   { prefix: '/game', title: '互动游戏' },
   { prefix: '/hall', title: '枫国纪事' },
   { prefix: '/story', title: '故事' },
@@ -29,8 +32,15 @@ export default function RouteMeta() {
   const { pathname } = useLocation()
   const first = useRef(true)
 
+  // 首次挂载时锁定本次会话的首次触点：后续切页不会覆盖
+  useEffect(() => {
+    captureAttribution()
+  }, [])
+
   useEffect(() => {
     document.title = routeTitle(pathname)
+    // 页面浏览是激活漏斗的第一步：只报路由与渠道归因，不带任何身份信息
+    telemetry.track(TELEMETRY_EVENTS.pageView, { path: pathname, ...attributionProps() })
   }, [pathname])
 
   useEffect(() => {
